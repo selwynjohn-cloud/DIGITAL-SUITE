@@ -394,6 +394,8 @@
     "api/recruitment/data.ts": { "maxDuration": 60 },
     "api/recruitment/cron.ts": { "maxDuration": 60 },
     "api/recruitment/ai-call.ts": { "maxDuration": 30 },
+    "api/securityjob/blast-outsourcing-wa.ts": { "maxDuration": 300 },
+    "api/securityjob/preview-eoi-wa.ts": { "maxDuration": 30 },
     "api/mis/dashboard-home.ts": { "maxDuration": 15 },
     "api/live/data.ts": { "maxDuration": 60 },
     "api/pulse/cron.ts": { "maxDuration": 300 },

@@ -132,6 +132,15 @@ export function buildSjNonSecurityThankYouText(opts: { name: string; regCode: st
   ].join('\n')
 }
 
+/** One-shot Outsourcing EOI blast — docs thank-you + ignore-if-joined note. */
+export function buildSjOutsourcingBlastText(opts: { name: string; regCode: string }): string {
+  return [
+    buildSjNonSecurityThankYouText(opts),
+    '',
+    'If you have already joined, Please ignore the message.',
+  ].join('\n')
+}
+
 export const SJ_NON_SECURITY_ADMIN_PHONE = '+91 7092734306'
 
 export const SJ_ASK_DATE_BUTTONS = [
