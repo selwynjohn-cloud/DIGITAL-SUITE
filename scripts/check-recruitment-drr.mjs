@@ -546,18 +546,20 @@ const askDate = fs.existsSync(askDatePath) ? fs.readFileSync(askDatePath, 'utf8'
 const sjRegFile = fs.readFileSync(path.join(root, 'api/securityjob/register.ts'), 'utf8')
 if (
   !askDate.includes('sendSjRegThankYouAskDate') ||
+  !askDate.includes('sendSjRegThankYouByDivision') ||
+  !askDate.includes('buildSjNonSecurityThankYouText') ||
   !askDate.includes('This week') ||
   !askDate.includes('Next week') ||
   !askDate.includes('Never Fast2SMS') ||
   askDate.includes('fast2sms.com') ||
-  !sjRegFile.includes('await sendSjRegThankYouAskDate') ||
+  !sjRegFile.includes('sendSjRegThankYouByDivision') ||
   !pulseHook.includes('handleSjRegAskDateReply') ||
   !sjPages.includes('Thank you WhatsApp') ||
   !fs.existsSync(path.join(root, 'api/securityjob/join-date.ts'))
 ) {
-  fail('Registration must send Whapi thank-you buttons for tentative date (not Fast2SMS)')
+  fail('Registration must send Whapi thank-you (Security ask-date; other divisions docs) without Fast2SMS')
 } else {
-  ok('Registration thank-you WhatsApp asks tentative date (Whapi, no Fast2SMS)')
+  ok('Registration thank-you WhatsApp: Security ask-date; other divisions docs checklist')
 }
 const aiCall = fs.existsSync(path.join(root, 'api/_lib/recruitment/sj-ai-call.ts'))
   ? fs.readFileSync(path.join(root, 'api/_lib/recruitment/sj-ai-call.ts'), 'utf8')
@@ -575,6 +577,7 @@ if (
   aiCall.includes('fast2sms.com') ||
   !aiHook.includes('applySjAiCallReply') ||
   !sjRegister.includes('queueOrPlaceSjAiCall') ||
+  !sjRegister.includes("division === 'security'") ||
   !sjRegister.includes('language: applicant.language') ||
   !sjPages.includes('AI call') ||
   !sjPages.includes('Primary Language')

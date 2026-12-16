@@ -108,6 +108,54 @@ export function buildSjRegThankYouAskText(opts: {
   ].join('\n')
 }
 
+export const SJ_OUTSOURCING_THANK_YOU_LINE =
+  'Thank you for registering for an outsourcing job in a hospital.'
+
+/** Facility / Outsourcing / Ops & Admin — thank-you + documents checklist (no date buttons). */
+export function buildSjNonSecurityThankYouText(opts: {
+  name: string
+  regCode: string
+  /** Override the second line (default: Security Job). */
+  thankYouLine?: string
+}): string {
+  const name = String(opts.name || 'Candidate').trim() || 'Candidate'
+  const thankYou =
+    String(opts.thankYouLine || '').trim() || 'Thank you for registering on Security Job.'
+  return [
+    `Namaste ${name},`,
+    thankYou,
+    `Your code: ${opts.regCode || '—'}`,
+    'Agile Security Force.',
+    '',
+    'We will call you for skill test and interview soon.',
+    '',
+    'Please keep ready (self-attested copies):',
+    '• Educational / technical certificates',
+    '• Aadhaar card',
+    '• Experience certificate',
+    '• Police Verification Certificate',
+    '• Medical Fitness certificate',
+    '',
+    'When we call you for interview, bring all original certificates with four photographs.',
+    '',
+    'For any clarification, contact Admin Manager: +91 7092734306',
+  ].join('\n')
+}
+
+/** One-shot Outsourcing EOI blast — hospital outsourcing thank-you + ignore-if-joined note. */
+export function buildSjOutsourcingBlastText(opts: { name: string; regCode: string }): string {
+  return [
+    buildSjNonSecurityThankYouText({
+      ...opts,
+      thankYouLine: SJ_OUTSOURCING_THANK_YOU_LINE,
+    }),
+    '',
+    'If you have already joined, Please ignore the message.',
+  ].join('\n')
+}
+
+export const SJ_NON_SECURITY_ADMIN_PHONE = '+91 7092734306'
+
 export const SJ_ASK_DATE_BUTTONS = [
   { id: 'sj_ask_week', title: 'This week' },
   { id: 'sj_ask_next', title: 'Next week' },
@@ -188,6 +236,39 @@ export async function sendSjRegThankYouAskDate(opts: {
     sentAt: new Date().toISOString(),
   })
   return { ok: true, sent: true }
+}
+
+/** Security → ask tentative date (buttons). Other divisions → docs thank-you text only. */
+export async function sendSjRegThankYouByDivision(opts: {
+  phone: string
+  id?: string
+  name?: string
+  regCode?: string
+  location?: string
+  division?: string
+}): Promise<{ ok: boolean; sent?: boolean; error?: string; kind?: 'security' | 'other' }> {
+  const div = String(opts.division || 'security')
+    .trim()
+    .toLowerCase()
+  if (div === 'security' || !div) {
+    const r = await sendSjRegThankYouAskDate(opts)
+    return { ...r, kind: 'security' }
+  }
+
+  const mob = sjAskDatePhone(opts.phone)
+  if (mob.length < 10) return { ok: false, error: 'Mobile number missing.', kind: 'other' }
+  if (!whatsappConfigured()) return { ok: false, error: 'WhatsApp line is not connected.', kind: 'other' }
+
+  const name = String(opts.name || 'Candidate').trim() || 'Candidate'
+  const regCode = String(opts.regCode || '').trim()
+  const text = buildSjNonSecurityThankYouText({
+    name,
+    regCode,
+    thankYouLine: div === 'outsourcing' ? SJ_OUTSOURCING_THANK_YOU_LINE : undefined,
+  })
+  const sent = await waSendText(whatsappChatId(mob), text)
+  if (!sent?.ok) return { ok: false, error: 'WhatsApp thank-you did not go out.', kind: 'other' }
+  return { ok: true, sent: true, kind: 'other' }
 }
 
 function classifyAskReply(text: string, buttonId: string): 'week' | 'next' | 'hold' | 'date' | '' {
