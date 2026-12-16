@@ -78,7 +78,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       name: 'Preview Candidate',
       regCode: 'PREVIEW/OPS/00002/16122026-0000',
     })
-    const sent = await waSendText(chat, `[PREVIEW — Outsourcing Job in Hospitals]\n\n${text}`)
+    const sent = await waSendText(chat, `[PREVIEW — Outsourcing hospital job]\n\n${text}`)
     out.other = { ok: Boolean(sent?.ok), text }
   } else if (kind === 'other' || kind === 'both' || kind === 'facility' || kind === 'opsadmin') {
     const text = buildSjNonSecurityThankYouText({
