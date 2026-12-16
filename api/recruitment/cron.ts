@@ -15,15 +15,28 @@ import { ensureSuiteDailyReports } from '../_lib/suite-daily-delivery.js'
 
 export const maxDuration = 60
 
-function cronAllowed(req: VercelRequest) {
-  if (isVercelClockRequest(req)) return true
+function hasCronSecret(req: VercelRequest): boolean {
   const secret = process.env.CRON_SECRET?.trim()
+  if (!secret) return false
   const auth = String(req.headers.authorization || '')
-  if (secret && auth === `Bearer ${secret}`) return true
-  if (secret && String(req.query.token ?? '') === secret) return true
-  if (req.headers['x-vercel-cron']) return true
-  // Preview / force also require CRON_SECRET when configured — never public PII digests.
-  return !secret
+  if (auth === `Bearer ${secret}`) return true
+  if (String(req.query.token ?? '') === secret) return true
+  return false
+}
+
+/**
+ * When CRON_SECRET is set: Bearer / ?token= only (Vercel Cron sends Bearer automatically).
+ * Never trust spoofable User-Agent / x-vercel-cron alone — those leak PII digests.
+ * When unset: allow scheduled clock only; refuse preview / force / html.
+ */
+function cronAllowed(req: VercelRequest) {
+  if (hasCronSecret(req)) return true
+  if (process.env.CRON_SECRET?.trim()) return false
+  const preview = String(req.query.preview ?? '') === '1'
+  const force = String(req.query.force ?? '') === '1'
+  const html = String(req.query.html ?? '') === '1'
+  if (preview || force || html) return false
+  return isVercelClockRequest(req)
 }
 
 /** Drop HTML bodies from JSON unless ?html=1 (still requires cron auth). */

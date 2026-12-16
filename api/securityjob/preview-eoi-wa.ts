@@ -1,10 +1,9 @@
 /**
- * Send sample EOI WhatsApp texts to a test mobile (auth required).
+ * Send sample EOI WhatsApp texts to a test mobile (CRON_SECRET required).
  * GET/POST /api/securityjob/preview-eoi-wa?phone=7893692345&token=CRON_SECRET
  * Optional: &kind=security|other|both (default both)
  */
 import type { VercelRequest, VercelResponse } from '@vercel/node'
-import { isVercelClockRequest } from '../_lib/pulse/clock.js'
 import {
   waSendButtons,
   waSendText,
@@ -21,15 +20,14 @@ import { resolveRecruitmentCentre } from '../_lib/securityjob/recruitment-centre
 
 export const config = { maxDuration: 30 }
 
+/** Bearer / ?token=CRON_SECRET only — never trust spoofable cron User-Agent headers. */
 function allowed(req: VercelRequest) {
-  if (isVercelClockRequest(req)) return true
   const secret = process.env.CRON_SECRET?.trim()
+  if (!secret) return false
   const auth = String(req.headers.authorization || '')
-  if (secret && auth === `Bearer ${secret}`) return true
-  if (secret && String(req.query.token ?? '') === secret) return true
-  if (req.headers['x-vercel-cron']) return true
-  // Same as other suite crons: open when CRON_SECRET is not configured.
-  return !secret
+  if (auth === `Bearer ${secret}`) return true
+  if (String(req.query.token ?? '') === secret) return true
+  return false
 }
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
@@ -37,7 +35,12 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   if (req.method !== 'GET' && req.method !== 'POST') {
     return res.status(405).json({ ok: false, error: 'Method not allowed' })
   }
-  if (!allowed(req)) return res.status(401).json({ ok: false, error: 'Unauthorized' })
+  if (!allowed(req)) {
+    return res.status(401).json({
+      ok: false,
+      error: 'Unauthorized — pass CRON_SECRET as Bearer token or ?token=',
+    })
+  }
   if (!whatsappConfigured()) {
     return res.status(503).json({ ok: false, error: 'WhatsApp line is not connected.' })
   }

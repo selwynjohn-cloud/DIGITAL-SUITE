@@ -92,7 +92,6 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   else if (manual === 'test-ack') job = 'test-ack'
   else if (manual === 'f2s-test' || manual === 'fast2sms-test') job = 'f2s-test'
   else if (manual === 'wa-test' || manual === 'whapi-test') job = 'wa-test'
-  else if (manual === 'eoi-wa-preview' || manual === 'preview-eoi-wa') job = 'eoi-wa-preview'
   else if (manual === 'hdfc-survey-wa' || manual === 'hdfc-survey-notice') job = 'hdfc-survey-wa'
   else if (manual === 'guards-bangalore-heal' || manual === 'guards-heal-bangalore') job = 'guards-bangalore-heal'
   else if (manual === 'wa-pair' || manual === 'whapi-pair') job = 'wa-pair'
@@ -460,61 +459,6 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         message: ok
           ? 'Test WhatsApp sent via Whapi (same as news bulletin). Please check your phone.'
           : waErrorMessage(sent) || 'Whapi send failed — channel may need re-linking.',
-      })
-    }
-    if (job === 'eoi-wa-preview') {
-      // QA: Security ask-date + other-division docs thank-you → test phone (default 7893692345)
-      const {
-        waSendButtons,
-        waSendText,
-        whatsappChatId,
-        whatsappConfigured,
-      } = await import('../_lib/pulse/whatsapp.js')
-      const {
-        SJ_ASK_DATE_BUTTONS,
-        buildSjNonSecurityThankYouText,
-        buildSjRegThankYouAskText,
-        sjAskDatePhone,
-      } = await import('../_lib/recruitment/sj-reg-ask-date.js')
-      const { resolveRecruitmentCentre } = await import('../_lib/securityjob/recruitment-centres.js')
-      if (!whatsappConfigured()) {
-        return res.status(503).json({ ok: false, job, error: 'WHAPI_TOKEN is not set on the server.' })
-      }
-      const phone = sjAskDatePhone(String(req.query.phone ?? '7893692345'))
-      if (phone.length < 10) {
-        return res.status(400).json({ ok: false, job, error: 'Pass a 10-digit phone, e.g. phone=7893692345' })
-      }
-      const chat = whatsappChatId(phone)
-      const centre = resolveRecruitmentCentre('Hyderabad')
-      const securityText = buildSjRegThankYouAskText({
-        name: 'Preview Candidate',
-        regCode: 'PREVIEW/SEC/00001/16122026-0000',
-        centreCity: centre.city,
-        mapsUrl: centre.mapsUrl,
-      })
-      const otherText = buildSjNonSecurityThankYouText({
-        name: 'Preview Candidate',
-        regCode: 'PREVIEW/OPS/00002/16122026-0000',
-      })
-      const security = await waSendButtons(chat, `[PREVIEW — Security EOI]\n\n${securityText}`, [
-        ...SJ_ASK_DATE_BUTTONS,
-      ])
-      await new Promise((r) => setTimeout(r, 800))
-      const other = await waSendText(
-        chat,
-        `[PREVIEW — Facility / Outsourcing / Ops & Admin]\n\n${otherText}`,
-      )
-      const ok = Boolean(security?.ok) && Boolean(other?.ok)
-      return res.status(ok ? 200 : 502).json({
-        ok,
-        job,
-        provider: 'whapi',
-        phone,
-        security: Boolean(security?.ok),
-        other: Boolean(other?.ok),
-        message: ok
-          ? `Both EOI WhatsApp previews sent to ${phone}. Check WhatsApp now.`
-          : 'One or both EOI WhatsApp previews failed to send.',
       })
     }
     if (job === 'hdfc-survey-wa') {
