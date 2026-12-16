@@ -109,7 +109,7 @@ export function buildSjRegThankYouAskText(opts: {
 }
 
 export const SJ_OUTSOURCING_THANK_YOU_LINE =
-  'Thank you for registering on Outsourcing Job in Hospitals.'
+  'Thank you for registering for an outsourcing job in a hospital.'
 
 /** Facility / Outsourcing / Ops & Admin — thank-you + documents checklist (no date buttons). */
 export function buildSjNonSecurityThankYouText(opts: {
