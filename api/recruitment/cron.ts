@@ -22,8 +22,26 @@ function cronAllowed(req: VercelRequest) {
   if (secret && auth === `Bearer ${secret}`) return true
   if (secret && String(req.query.token ?? '') === secret) return true
   if (req.headers['x-vercel-cron']) return true
-  if (req.method === 'GET' && String(req.query.preview ?? '') === '1') return true
+  // Preview / force also require CRON_SECRET when configured — never public PII digests.
   return !secret
+}
+
+/** Drop HTML bodies from JSON unless ?html=1 (still requires cron auth). */
+function redactEoiPreview(result: Record<string, unknown>, wantHtml: boolean) {
+  if (wantHtml) return result
+  const routes = Array.isArray(result.routes) ? result.routes : null
+  if (!routes) {
+    const { html: _html, ...rest } = result
+    return rest
+  }
+  return {
+    ...result,
+    routes: routes.map((r) => {
+      if (!r || typeof r !== 'object') return r
+      const { html: _html, ...rest } = r as Record<string, unknown>
+      return rest
+    }),
+  }
 }
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
@@ -33,6 +51,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   const job = String(req.query?.job || '').trim().toLowerCase()
   const preview = String(req.query.preview ?? '') === '1'
   const force = String(req.query.force ?? '') === '1'
+  const wantHtml = String(req.query.html ?? '') === '1'
   const ymd = String(req.query.date ?? req.query.ymd ?? '').trim()
   const out: Record<string, unknown> = { ok: true, job: job || 'catch-up' }
 
@@ -48,7 +67,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         force,
         ymd: ymd || undefined,
       })
-      return res.status(result.ok === false ? 500 : 200).json({ ok: result.ok !== false, job, ...result })
+      const body = redactEoiPreview({ ok: result.ok !== false, job, ...result }, wantHtml)
+      return res.status(result.ok === false ? 500 : 200).json(body)
     }
 
     if (job === 'weekly-eoi' || job === 'eoi-weekly' || job === 'securityjob-eoi-weekly') {
@@ -58,7 +78,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         force,
         ymd: ymd || undefined,
       })
-      return res.status(result.ok === false ? 500 : 200).json({ ok: result.ok !== false, job, ...result })
+      const body = redactEoiPreview({ ok: result.ok !== false, job, ...result }, wantHtml)
+      return res.status(result.ok === false ? 500 : 200).json(body)
     }
 
     if (job === 'monthly-eoi' || job === 'eoi-monthly' || job === 'securityjob-eoi-monthly') {
@@ -68,7 +89,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         force,
         ymd: ymd || undefined,
       })
-      return res.status(result.ok === false ? 500 : 200).json({ ok: result.ok !== false, job, ...result })
+      const body = redactEoiPreview({ ok: result.ok !== false, job, ...result }, wantHtml)
+      return res.status(result.ok === false ? 500 : 200).json(body)
     }
 
     if (job === 'welcome-daily' || job === 'sj-eve-welcome') {
