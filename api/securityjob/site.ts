@@ -612,7 +612,8 @@ function submitReg(){
           '<div><b>Help Desk:</b> <a href="tel:+918500915599" style="color:#1d4ed8;font-weight:800;text-decoration:none">'+(c.helpDesk||'+91 8500915599')+'</a></div>'+
           '<div style="margin-top:4px"><b>Central Command Centre:</b> <a href="tel:+919248707070" style="color:#1d4ed8;font-weight:800;text-decoration:none">'+(c.centralCommand||'+91 9248707070')+'</a></div>'+
           '</div>';
-        b.innerHTML='<div style="font-size:44px;line-height:1">✅</div>'+
+        var isSecurity=(String(res.division||val('f_division')||'security').toLowerCase()==='security');
+        var headHtml='<div style="font-size:44px;line-height:1">✅</div>'+
           '<div style="font-size:20px;font-weight:900;color:#15803d;margin-top:6px">Thank you, '+name+'!</div>'+
           '<div style="font-size:14px;margin-top:6px">Your registration is received successfully.</div>'+
           '<div style="margin:16px auto;max-width:340px;background:#14224f;color:#fff;border-radius:12px;padding:14px">'+
@@ -620,15 +621,14 @@ function submitReg(){
             '<div style="font-size:20px;font-weight:900;letter-spacing:1px;margin-top:4px">'+res.regCode+'</div>'+
             '<div style="font-size:12px;color:#c9a84c;margin-top:8px">Registered on</div>'+
             '<div style="font-size:15px;font-weight:700;margin-top:2px">'+(res.registeredAt||'')+'</div>'+
-          '</div>'+
-          '<div style="margin:0 auto;max-width:340px;background:#eff6ff;border:2px solid #1d4ed8;border-radius:12px;padding:14px;text-align:left">'+
+          '</div>';
+        var centreHtml='<div style="margin:0 auto;max-width:340px;background:#eff6ff;border:2px solid #1d4ed8;border-radius:12px;padding:14px;text-align:left">'+
             '<div style="font-size:12px;color:#1e3a8a;font-weight:800;letter-spacing:.4px">AGILE RECRUITMENT CENTRE</div>'+
             '<div style="font-size:17px;font-weight:900;color:#14224f;margin-top:4px">'+centreTitle+'</div>'+
             '<div style="font-size:13px;color:#334155;margin-top:6px;line-height:1.45">'+centreNote+'</div>'+
             '<div style="text-align:center">'+mapsBtn+'</div>'+
-          '</div>'+
-          phones+
-          '<div id="joinAsk" style="margin:16px auto 0;max-width:340px;background:#fff7ed;border:2px solid #ea580c;border-radius:12px;padding:14px;text-align:left">'+
+          '</div>'+phones;
+        var joinHtml='<div id="joinAsk" style="margin:16px auto 0;max-width:340px;background:#fff7ed;border:2px solid #ea580c;border-radius:12px;padding:14px;text-align:left">'+
             '<div style="font-size:13px;font-weight:900;color:#9a3412">When can you come to the Recruitment Centre?</div>'+
             '<div style="font-size:12px;color:#9a3412;margin-top:4px;font-weight:600">This date goes on the Registered List as Tentative date.</div>'+
             '<div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:10px">'+
@@ -647,7 +647,22 @@ function submitReg(){
             '<div id="joinAskMsg" class="msg" style="margin-top:8px"></div>'+
           '</div>'+
           '<div style="font-weight:600;font-size:13px;color:#334155;margin-top:14px">Please note down this code. WhatsApp will also ask the same. Our team will contact you within 24 hours.</div>';
-        window.SJ_JOIN={phone:phone,regCode:res.regCode||''};
+        var docsHtml='<div style="margin:16px auto 0;max-width:340px;background:#ecfdf5;border:2px solid #059669;border-radius:12px;padding:14px;text-align:left;font-size:13px;line-height:1.5;color:#065f46">'+
+            '<div style="font-weight:900;color:#047857;margin-bottom:8px">We will call you for skill test and interview soon.</div>'+
+            '<div style="font-weight:800;margin-bottom:4px">Keep ready (self-attested copies):</div>'+
+            '<ul style="margin:0 0 10px 18px;padding:0">'+
+              '<li>Educational / technical certificates</li>'+
+              '<li>Aadhaar card</li>'+
+              '<li>Experience certificate</li>'+
+              '<li>Police Verification Certificate</li>'+
+              '<li>Medical Fitness certificate</li>'+
+            '</ul>'+
+            '<div>When called for interview, bring <b>all original certificates</b> with <b>four photographs</b>.</div>'+
+            '<div style="margin-top:10px;font-weight:800">For clarification, Admin Manager: <a href="tel:+917092734306" style="color:#1d4ed8;text-decoration:none">+91 7092734306</a></div>'+
+          '</div>'+
+          '<div style="font-weight:600;font-size:13px;color:#334155;margin-top:14px">Please note down this code. WhatsApp details are also sent to your mobile.</div>';
+        b.innerHTML=headHtml+centreHtml+(isSecurity?joinHtml:docsHtml);
+        window.SJ_JOIN=isSecurity?{phone:phone,regCode:res.regCode||''}:null;
         window.scrollTo({top:document.getElementById('register').offsetTop-20,behavior:'smooth'});
       }
       else{m.style.color='#991b1b';m.textContent=res.error||'Could not submit. Please try again.';}

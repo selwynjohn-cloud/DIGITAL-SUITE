@@ -10,7 +10,7 @@ import { isAdultDob } from '../_lib/securityjob/age.js'
 import { addApplicant, saveImage, sjStorageOk } from '../_lib/securityjob/store.js'
 import { sjToRegisteredCandidate } from '../_lib/recruitment/registration-store.js'
 import { rememberCandidatesInCustody } from '../_lib/recruitment/candidate-custody.js'
-import { sendSjRegThankYouAskDate } from '../_lib/recruitment/sj-reg-ask-date.js'
+import { sendSjRegThankYouByDivision } from '../_lib/recruitment/sj-reg-ask-date.js'
 import { queueOrPlaceSjAiCall } from '../_lib/recruitment/sj-ai-call.js'
 import {
   SJ_DIVISION_LABEL,
@@ -62,27 +62,31 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   if (!applicant) return res.status(503).json({ error: 'Could not save. Please try again.' })
   void rememberCandidatesInCustody([sjToRegisteredCandidate(applicant)]).catch(() => {})
   try {
-    await sendSjRegThankYouAskDate({
+    await sendSjRegThankYouByDivision({
       phone: applicant.phone,
       id: applicant.id,
       name: applicant.name,
       regCode: applicant.regCode,
       location: applicant.location,
+      division,
     })
   } catch {
     /* WhatsApp must not block the thank-you page */
   }
-  try {
-    await queueOrPlaceSjAiCall({
-      phone: applicant.phone,
-      id: applicant.id,
-      name: applicant.name,
-      regCode: applicant.regCode,
-      location: applicant.location,
-      language: applicant.language,
-    })
-  } catch {
-    /* voice call is best-effort */
+  // AI call-back / tentative-date voice flow is Security Division only.
+  if (division === 'security') {
+    try {
+      await queueOrPlaceSjAiCall({
+        phone: applicant.phone,
+        id: applicant.id,
+        name: applicant.name,
+        regCode: applicant.regCode,
+        location: applicant.location,
+        language: applicant.language,
+      })
+    } catch {
+      /* voice call is best-effort */
+    }
   }
 
   const ownerTeam = resolveRegistrationOwner(applicant.location)
@@ -137,6 +141,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     ok: true,
     regCode: applicant.regCode,
     registeredAt: applicant.createdAt,
+    division,
     centre: {
       city: centre.city,
       mapsUrl: centre.mapsUrl,
