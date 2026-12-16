@@ -108,12 +108,22 @@ export function buildSjRegThankYouAskText(opts: {
   ].join('\n')
 }
 
+export const SJ_OUTSOURCING_THANK_YOU_LINE =
+  'Thank you for registering on Outsourcing Job in Hospitals.'
+
 /** Facility / Outsourcing / Ops & Admin — thank-you + documents checklist (no date buttons). */
-export function buildSjNonSecurityThankYouText(opts: { name: string; regCode: string }): string {
+export function buildSjNonSecurityThankYouText(opts: {
+  name: string
+  regCode: string
+  /** Override the second line (default: Security Job). */
+  thankYouLine?: string
+}): string {
   const name = String(opts.name || 'Candidate').trim() || 'Candidate'
+  const thankYou =
+    String(opts.thankYouLine || '').trim() || 'Thank you for registering on Security Job.'
   return [
     `Namaste ${name},`,
-    'Thank you for registering on Security Job.',
+    thankYou,
     `Your code: ${opts.regCode || '—'}`,
     'Agile Security Force.',
     '',
@@ -132,10 +142,13 @@ export function buildSjNonSecurityThankYouText(opts: { name: string; regCode: st
   ].join('\n')
 }
 
-/** One-shot Outsourcing EOI blast — docs thank-you + ignore-if-joined note. */
+/** One-shot Outsourcing EOI blast — hospital outsourcing thank-you + ignore-if-joined note. */
 export function buildSjOutsourcingBlastText(opts: { name: string; regCode: string }): string {
   return [
-    buildSjNonSecurityThankYouText(opts),
+    buildSjNonSecurityThankYouText({
+      ...opts,
+      thankYouLine: SJ_OUTSOURCING_THANK_YOU_LINE,
+    }),
     '',
     'If you have already joined, Please ignore the message.',
   ].join('\n')
@@ -248,7 +261,11 @@ export async function sendSjRegThankYouByDivision(opts: {
 
   const name = String(opts.name || 'Candidate').trim() || 'Candidate'
   const regCode = String(opts.regCode || '').trim()
-  const text = buildSjNonSecurityThankYouText({ name, regCode })
+  const text = buildSjNonSecurityThankYouText({
+    name,
+    regCode,
+    thankYouLine: div === 'outsourcing' ? SJ_OUTSOURCING_THANK_YOU_LINE : undefined,
+  })
   const sent = await waSendText(whatsappChatId(mob), text)
   if (!sent?.ok) return { ok: false, error: 'WhatsApp thank-you did not go out.', kind: 'other' }
   return { ok: true, sent: true, kind: 'other' }
