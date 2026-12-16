@@ -7,11 +7,17 @@ import {
 } from '../_lib/recruitment/registration-store.js'
 import { resolveRecruitmentCentre } from '../_lib/securityjob/recruitment-centres.js'
 import { isAdultDob } from '../_lib/securityjob/age.js'
-import { addApplicant, getSettings, saveImage, sjStorageOk } from '../_lib/securityjob/store.js'
+import { addApplicant, saveImage, sjStorageOk } from '../_lib/securityjob/store.js'
 import { sjToRegisteredCandidate } from '../_lib/recruitment/registration-store.js'
 import { rememberCandidatesInCustody } from '../_lib/recruitment/candidate-custody.js'
 import { sendSjRegThankYouAskDate } from '../_lib/recruitment/sj-reg-ask-date.js'
 import { queueOrPlaceSjAiCall } from '../_lib/recruitment/sj-ai-call.js'
+import {
+  SJ_DIVISION_LABEL,
+  instantEoiRecipients,
+  resolveSjDivision,
+} from '../_lib/recruitment/eoi-mail-routing.js'
+import { suiteDirectorEmail } from '../_lib/suite-mail.js'
 
 export const config = { maxDuration: 30 }
 
@@ -39,12 +45,14 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     photoId = (await saveImage(photo)) ?? ''
   }
 
+  const division = resolveSjDivision({ division: body.division, role: body.role })
   const applicant = await addApplicant({
     name,
     phone,
     email: s(body.email, 120).toLowerCase(),
     dob,
     location: s(body.location),
+    division,
     role: s(body.role),
     experience: s(body.experience),
     education: s(body.education),
@@ -88,18 +96,21 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     minute: '2-digit',
   })
 
-  // Notify recruitment (best-effort).
+  // Notify division owners + Director (best-effort).
   const apiKey = process.env.RESEND_API_KEY?.trim()
   if (apiKey) {
     try {
-      const settings = await getSettings()
       const from = process.env.EMAIL_FROM ?? 'SecurityJob <onboarding@resend.dev>'
-      const to = [settings.email1, settings.email2].filter(Boolean)
+      const to = instantEoiRecipients(division)
+      const director = suiteDirectorEmail()
       const resend = new Resend(apiKey)
+      const divLabel = SJ_DIVISION_LABEL[division]
       await sendSuiteEmail(resend, {
         from,
         to: to.length ? to : ['recruitment@agilegroup.co.in'],
-        subject: `New Registration — ${name} (${applicant.regCode}) · Owner: ${ownerTeam}`,
+        cc: director.includes('@') ? [director] : undefined,
+        skipDirectorCc: true,
+        subject: `New Registration — ${divLabel} — ${applicant.role} — ${name} (${applicant.regCode}) · Owner: ${ownerTeam}`,
         html: `<div style="font-family:Arial,sans-serif;color:#1e293b">
           <h2 style="color:#15803d">New Security Job Registration</h2>
           <p><b>Reg. Code:</b> ${applicant.regCode}</p>
@@ -109,7 +120,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
             <b>Call by (24 hours):</b> ${callDueLabel}
           </p>
           <p><b>Name:</b> ${name}<br><b>Phone:</b> ${phone}<br>
-          <b>Location:</b> ${applicant.location}<br><b>Role:</b> ${applicant.role}<br>
+          <b>Location:</b> ${applicant.location}<br>
+          <b>Division:</b> ${divLabel}<br>
+          <b>Job category:</b> ${applicant.role}<br>
           <b>Experience:</b> ${applicant.experience}<br><b>Education:</b> ${applicant.education}<br>
           <b>Language:</b> ${applicant.language}</p>
         </div>`,

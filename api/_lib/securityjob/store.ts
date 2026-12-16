@@ -40,6 +40,8 @@ export type SjApplicant = {
   email: string
   dob: string
   location: string
+  /** security | facility | outsourcing | opsadmin */
+  division?: string
   role: string
   experience: string
   education: string
@@ -294,33 +296,56 @@ export const DEFAULT_JOBS: SjJob[] = [
   },
 ]
 
-/** Roles offered in the registration dropdown. */
+/** Flat role list (admin filters / legacy). Prefer SJ_DIV_ROLES on the public form. */
 export const ROLE_OPTIONS = [
-  'Security Guard',
-  'Lady Security Guard',
-  'Security Officer',
-  'Security Supervisor',
-  'Armed Guard / PSO',
-  'Personal Security Officer (PSO)',
-  'Escort Guard',
-  'Fire & Safety Guard',
-  'CCTV Operator',
-  'STF',
-  'Driver',
-  'Facility Attendant',
+  'Accounts Executive',
   'Admin Executive',
   'Admin Manager',
-  'Accounts Executive',
-  'Sales Co-ordinator',
-  'Area Sales Manager (ASM)',
-  'Area Manager',
-  'Field Officer',
-  'Operations Manager (OM)',
-  'Regional Manager (RM)',
-  'General Manager (GM)',
-  'Assistant Vice President (AVP)',
-  'Vice President (VP)',
   'Any Suitable Role',
+  'Area Manager',
+  'Area Sales Manager (ASM)',
+  'Armed Guard / PSO',
+  'Assistant Vice President (AVP)',
+  'Carpenter',
+  'CCTV - Engineers',
+  'CCTV Operator',
+  'Computer Operator',
+  'Data Entry Operator',
+  'Driver',
+  'Drone - Engineers',
+  'Drone Pilots',
+  'Electrician',
+  'Escort Guard',
+  'Facility Attendant',
+  'Facility Manager',
+  'Facility Supervisor',
+  'Field Officer',
+  'Fire & Safety Guard',
+  'Gardener',
+  'General Manager (GM)',
+  'Housekeeping Staff',
+  'Housekeeping Supervisor',
+  'HVAC Technician',
+  'Lab Technician',
+  'Lady Security Guard',
+  'Lift Operator',
+  'Multi-Skill Technician',
+  'Office Assistant',
+  'Operations Manager (OM)',
+  'Painter',
+  'Pantry Boy',
+  'Personal Security Officer (PSO)',
+  'Pest Control Technician',
+  'Plumber',
+  'Receptionist',
+  'Regional Manager (RM)',
+  'Sales Co-ordinator',
+  'Security Guard',
+  'Security Officer',
+  'Security Supervisor',
+  'Staff Nurse',
+  'STF',
+  'Vice President (VP)',
 ]
 
 export const EXPERIENCE_OPTIONS = ['Fresher', '1–3 years', '3–5 years', '5+ years']
@@ -499,6 +524,7 @@ export function normalizeApplicant(a: SjApplicant): SjApplicant {
     email: String(a.email || '').trim().toLowerCase(),
     dob: String(a.dob || '').trim(),
     location: String(a.location || ''),
+    division: String((a as SjApplicant).division || '').trim(),
     role: String(a.role || ''),
     experience: String(a.experience || ''),
     education: String(a.education || ''),
@@ -506,6 +532,7 @@ export function normalizeApplicant(a: SjApplicant): SjApplicant {
     photoId: String(a.photoId || ''),
     createdAt: String(a.createdAt ?? '').trim(),
   }
+  if (!base.division) delete base.division
   if (base.createdAt) {
     const parsed = Date.parse(base.createdAt)
     if (!Number.isNaN(parsed)) return { ...base, createdAt: sjRegisteredStamp(new Date(parsed)) }

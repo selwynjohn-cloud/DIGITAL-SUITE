@@ -1,10 +1,14 @@
 /**
- * Recruitment cron — 5:00 PM IST Daily registered candidates (SecurityJob.co.in).
+ * Recruitment cron — SecurityJob EOI digests at 6:30 PM IST
+ *   daily-registrations · weekly-eoi (Sat) · monthly-eoi (month-end)
  * welcome-daily = day-before welcome WhatsApp (Whapi only).
  */
 
 import type { VercelRequest, VercelResponse } from '@vercel/node'
-import { sendDailySecurityJobRegistrationsMail } from '../_lib/recruitment/daily-registrations-mail.js'
+import {
+  sendDailySecurityJobRegistrationsMail,
+  sendSecurityJobEoiDigestMail,
+} from '../_lib/recruitment/daily-registrations-mail.js'
 import { sendSjEveWelcomeMessages } from '../_lib/recruitment/sj-eve-welcome.js'
 import { isVercelClockRequest } from '../_lib/pulse/clock.js'
 import { ensureSuiteDailyReports } from '../_lib/suite-daily-delivery.js'
@@ -36,9 +40,30 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     if (
       job === 'daily-registrations' ||
       job === 'daily-registered' ||
-      job === 'securityjob-regs'
+      job === 'securityjob-regs' ||
+      job === 'eoi-daily'
     ) {
       const result = await sendDailySecurityJobRegistrationsMail({
+        preview,
+        force,
+        ymd: ymd || undefined,
+      })
+      return res.status(result.ok === false ? 500 : 200).json({ ok: result.ok !== false, job, ...result })
+    }
+
+    if (job === 'weekly-eoi' || job === 'eoi-weekly' || job === 'securityjob-eoi-weekly') {
+      const result = await sendSecurityJobEoiDigestMail({
+        period: 'weekly',
+        preview,
+        force,
+        ymd: ymd || undefined,
+      })
+      return res.status(result.ok === false ? 500 : 200).json({ ok: result.ok !== false, job, ...result })
+    }
+
+    if (job === 'monthly-eoi' || job === 'eoi-monthly' || job === 'securityjob-eoi-monthly') {
+      const result = await sendSecurityJobEoiDigestMail({
+        period: 'monthly',
         preview,
         force,
         ymd: ymd || undefined,

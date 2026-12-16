@@ -165,31 +165,46 @@ if (!mail.includes('withoutNoMailRecipients(emailList(to))')) {
 } else ok('sendSuiteEmail strips blocked To addresses')
 
 const sjRegs = read('api/_lib/recruitment/daily-registrations-mail.ts')
+const eoiRoute = read('api/_lib/recruitment/eoi-mail-routing.ts')
 const recruitCron = read('api/recruitment/cron.ts')
-if (!vercel.includes('/api/recruitment/cron?job=daily-registrations') || !vercel.includes('30 11 * * *')) {
-  fail('SecurityJob daily registrations 5:00 PM IST cron missing (30 11 UTC)')
-} else ok('SecurityJob daily registrations 5:00 PM IST cron')
-if (!delivery.includes("id: 'securityjob-regs'") || !delivery.includes("hour: 17")) {
-  fail('suite-daily-delivery must include securityjob-regs at 17:00 IST')
-} else ok('Daily pack list includes SecurityJob 5:00 PM registrations')
-if (!delivery.includes('sendDailySecurityJobRegistrationsMail')) {
-  fail('ensureSuiteDailyReports must send the SecurityJob registrations pack')
-} else ok('Health catch-up can send SecurityJob registrations pack')
+if (!vercel.includes('/api/recruitment/cron?job=daily-registrations') || !vercel.includes('"0 13 * * *"')) {
+  fail('SecurityJob daily EOI 6:30 PM IST cron missing (0 13 UTC)')
+} else ok('SecurityJob daily EOI 6:30 PM IST cron')
+if (!vercel.includes('/api/recruitment/cron?job=weekly-eoi') || !vercel.includes('"0 13 * * 6"')) {
+  fail('SecurityJob weekly EOI Saturday 6:30 PM IST cron missing')
+} else ok('SecurityJob weekly EOI Saturday 6:30 PM IST cron')
+if (!vercel.includes('/api/recruitment/cron?job=monthly-eoi') || !vercel.includes('"0 13 28-31 * *"')) {
+  fail('SecurityJob monthly EOI month-end 6:30 PM IST cron missing')
+} else ok('SecurityJob monthly EOI month-end 6:30 PM IST cron')
+if (!delivery.includes("id: 'securityjob-regs'") || !delivery.includes('hour: 18') || !delivery.includes('minute: 30')) {
+  fail('suite-daily-delivery must include securityjob-regs at 18:30 IST')
+} else ok('Daily pack list includes SecurityJob 6:30 PM EOI')
+if (!delivery.includes("period: 'daily'") || !delivery.includes('sendSecurityJobEoiDigestMail')) {
+  fail('ensureSuiteDailyReports must send the SecurityJob EOI pack')
+} else ok('Health catch-up can send SecurityJob EOI pack')
 if (!recruitCron.includes("ids: ['securityjob-regs']") || !recruitCron.includes('sendDailySecurityJobRegistrationsMail')) {
-  fail('Recruitment cron must send and catch up the 5:00 PM SecurityJob list')
-} else ok('Recruitment cron sends 5:00 PM SecurityJob list')
-if (!sjRegs.includes('getAllHodEmails') || !sjRegs.includes('All HODs · CC Director')) {
-  fail('5:00 PM SecurityJob list must go To all HODs with CC Director')
-} else ok('5:00 PM SecurityJob list is To HODs · CC Director')
+  fail('Recruitment cron must send and catch up the 6:30 PM SecurityJob EOI')
+} else ok('Recruitment cron sends 6:30 PM SecurityJob EOI')
+if (
+  !eoiRoute.includes('recruitment@agilegroup.co.in') ||
+  !eoiRoute.includes('sridhar.m@agilegroup.co.in') ||
+  !eoiRoute.includes('selvam.k@agilegroup.co.in') ||
+  !eoiRoute.includes('puducherry@agilegroup.co.in')
+) {
+  fail('EOI routing must cover recruitment, sridhar.m, selvam.k, puducherry')
+} else ok('EOI routing covers recruitment / sridhar.m / selvam.k+puducherry')
+if (!sjRegs.includes('suiteDirectorEmail') || !sjRegs.includes('6:30 PM IST')) {
+  fail('6:30 PM SecurityJob EOI must CC Director')
+} else ok('6:30 PM SecurityJob EOI CC Director')
 if (sjRegs.includes('misSelwynGmailCopy') || sjRegs.includes('selwyn.john@gmail.com')) {
-  fail('5:00 PM SecurityJob list must not go to personal Gmail')
-} else ok('5:00 PM SecurityJob list excludes personal Gmail')
-if (!sjRegs.includes('Nil registrations on www.securityjob.co.in') || !sjRegs.includes('suiteColourEmailShell')) {
-  fail('5:00 PM SecurityJob list must use regular header/footer and send nil reports')
-} else ok('5:00 PM SecurityJob list uses header/footer and nil reports')
+  fail('6:30 PM SecurityJob EOI must not go to personal Gmail')
+} else ok('6:30 PM SecurityJob EOI excludes personal Gmail')
+if (!sjRegs.includes('Nil EOI registrations') || !sjRegs.includes('suiteColourEmailShell')) {
+  fail('6:30 PM SecurityJob EOI must use regular header/footer and send nil reports')
+} else ok('6:30 PM SecurityJob EOI uses header/footer and nil reports')
 if (!sjRegs.includes('Reg code') || !sjRegs.includes('Date of Birth') || !sjRegs.includes('Registered on')) {
-  fail('5:00 PM SecurityJob list must include full registration details')
-} else ok('5:00 PM SecurityJob list has full candidate details')
+  fail('6:30 PM SecurityJob EOI must include full registration details')
+} else ok('6:30 PM SecurityJob EOI has full candidate details')
 if (!vercel.includes('/api/recruitment/list-export?mail=1') || !vercel.includes('30 1 * * *')) {
   fail('07:00 IST SecurityJob Excel to Director must stay')
 } else ok('07:00 IST SecurityJob Excel to Director stays')

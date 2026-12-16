@@ -4,13 +4,13 @@ import {
   EDUCATION_OPTIONS,
   EXPERIENCE_OPTIONS,
   LANGUAGE_OPTIONS,
-  ROLE_OPTIONS,
   getAcademyVideos,
   getAnthems,
   getJobs,
   getSettings,
 } from '../_lib/securityjob/store.js'
 import { adultDobMaxYmd } from '../_lib/securityjob/age.js'
+import { SJ_DIV_ROLES } from '../_lib/recruitment/eoi-mail-routing.js'
 
 /** Rotating deep-jewel palette [from, to] for job cards (matches the old look). */
 const JOB_PALETTE: [string, string][] = [
@@ -98,7 +98,15 @@ export default async function handler(_req: VercelRequest, res: VercelResponse) 
     .join('')
 
   const cityOpts = ['<option value="">Select your city</option>', ...CITY_OPTIONS.map((c) => `<option>${esc(c.city)}</option>`)].join('')
-  const roleOpts = ROLE_OPTIONS.map((r) => `<option>${esc(r)}</option>`).join('')
+  const defaultRoles = SJ_DIV_ROLES.security
+  const roleOpts = defaultRoles
+    .map((r) =>
+      r === 'Security Guard'
+        ? `<option selected>${esc(r)}</option>`
+        : `<option>${esc(r)}</option>`,
+    )
+    .join('')
+  const sjDivRolesJson = JSON.stringify(SJ_DIV_ROLES)
   const expOpts = EXPERIENCE_OPTIONS.map((r) => `<option>${esc(r)}</option>`).join('')
   const eduOpts = ['<option value="">Select qualification</option>', ...EDUCATION_OPTIONS.map((r) => `<option>${esc(r)}</option>`)].join('')
   const langOpts = LANGUAGE_OPTIONS.map((r) => `<option>${esc(r)}</option>`).join('')
@@ -456,7 +464,11 @@ ${
       <label>Date of Birth * <small style="font-weight:600;color:#64748b">(18 years or above)</small></label><input type="date" id="f_dob" data-suite-date autocomplete="bday" max="${esc(dobMax)}">
       <label>Preferred Location (City) *</label><select id="f_location">${cityOpts}</select>
       <label>Experience *</label><select id="f_exp">${expOpts}</select>
-      <label>Job Rank / Role Applying For *</label><select id="f_role">${roleOpts}</select>
+      <label>Division *</label>
+      <select id="f_division" onchange="fillPosts()"><option value="security" selected>Security Division</option><option value="facility">Facility Management</option><option value="outsourcing">Outsourcing</option><option value="opsadmin">Operations &amp; Admin</option></select>
+      <p class="freenote" style="margin:6px 0 12px">First pick the division. Then pick the post in that list.</p>
+      <label>Job Category / Role Applying For *</label><select id="f_role" onchange="showFaNote()">${roleOpts}</select>
+      <div id="faNote" class="msg" style="display:none;color:#9a3412;font-weight:700;margin-top:6px">Facility Attendant roles may include pantry / support duties as assigned.</div>
       <label>Educational Qualification</label><select id="f_edu">${eduOpts}</select>
       <label>Primary Language</label><select id="f_lang">${langOpts}</select>
       <button class="submit" onclick="submitReg()">Register Now — It's Free</button>
@@ -550,6 +562,23 @@ function playNextSong(){
   });
 })();
 function val(id){var e=document.getElementById(id);return e?e.value.trim():'';}
+var SJ_DIV_ROLES=${sjDivRolesJson};
+function fillPosts(){
+  var d=val('f_division')||'security';
+  var roles=SJ_DIV_ROLES[d]||SJ_DIV_ROLES.security||[];
+  var sel=document.getElementById('f_role');if(!sel)return;
+  sel.innerHTML='';
+  for(var i=0;i<roles.length;i++){
+    var o=document.createElement('option');o.textContent=roles[i];
+    if(d==='security'&&roles[i]==='Security Guard')o.selected=true;
+    sel.appendChild(o);
+  }
+  showFaNote();
+}
+function showFaNote(){
+  var n=document.getElementById('faNote');if(!n)return;
+  n.style.display=val('f_role')==='Facility Attendant'?'block':'none';
+}
 function submitReg(){
   var m=document.getElementById('formMsg');m.style.color='#991b1b';
   var name=val('f_name'),phone=val('f_phone'),email=val('f_email'),dob=val('f_dob'),city=val('f_location');
@@ -564,9 +593,11 @@ function submitReg(){
   if(md<0||(md===0&&today.getDate()<born.getDate()))age--;
   if(age<18){m.textContent='Registration is only for age 18 years and above.';return;}
   if(!city){m.textContent='Please select your city.';return;}
+  if(!val('f_division')){m.textContent='Please select Security Division, Facility Management, Outsourcing or Operations & Admin.';return;}
+  if(!val('f_role')){m.textContent='Please select the post you are applying for.';return;}
   if(!photoData){m.textContent='Please add your photo (upload or take a selfie).';return;}
   m.style.color='#166534';m.textContent='Submitting...';
-  fetch('/api/securityjob/register',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:name,phone:phone,email:email,dob:dob,location:city,role:val('f_role'),experience:val('f_exp'),education:val('f_edu'),language:val('f_lang'),photo:photoData})})
+  fetch('/api/securityjob/register',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:name,phone:phone,email:email,dob:dob,location:city,division:val('f_division'),role:val('f_role'),experience:val('f_exp'),education:val('f_edu'),language:val('f_lang'),photo:photoData})})
     .then(function(r){return r.json();}).then(function(res){
       if(res.ok){var b=document.getElementById('okBox');document.getElementById('formInner').style.display='none';b.style.display='block';
         var c=res.centre||{};

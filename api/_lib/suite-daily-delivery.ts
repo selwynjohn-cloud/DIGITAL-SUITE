@@ -9,7 +9,8 @@
  *   guards-delayed  17:00  catch-up until 21:00
  *   mis       16:30  catch-up until 22:00
  *   mis-director  16:30  catch-up until 22:00 (To HODs · CC Director)
- *   securityjob-regs  17:00  catch-up until 21:00 (To HODs · CC Director, no Gmail)
+ *   securityjob-regs  18:30  catch-up until 21:30 (EOI by division · CC Director)
+ *   securityjob-eoi-weekly / monthly — fired only from recruitment cron (not catch-up)
  *
  * Redis remembers a successful send for 48 hours so catch-up does not double-mail.
  */
@@ -25,6 +26,8 @@ export type SuiteDailyPackId =
   | 'mis'
   | 'mis-director'
   | 'securityjob-regs'
+  | 'securityjob-eoi-weekly'
+  | 'securityjob-eoi-monthly'
 
 export type SuiteDailyPackDef = {
   id: SuiteDailyPackId
@@ -66,11 +69,27 @@ export const SUITE_DAILY_PACKS: SuiteDailyPackDef[] = [
   },
   {
     id: 'securityjob-regs',
-    label: 'SecurityJob daily registered candidates (5:00 PM · HODs · CC Director)',
-    hour: 17,
-    minute: 0,
+    label: 'SecurityJob daily EOI (6:30 PM · division routing · CC Director)',
+    hour: 18,
+    minute: 30,
     catchUntilHour: 21,
-    catchUntilMinute: 0,
+    catchUntilMinute: 30,
+  },
+  {
+    id: 'securityjob-eoi-weekly',
+    label: 'SecurityJob weekly EOI (Saturday 6:30 PM)',
+    hour: 18,
+    minute: 30,
+    catchUntilHour: 21,
+    catchUntilMinute: 30,
+  },
+  {
+    id: 'securityjob-eoi-monthly',
+    label: 'SecurityJob monthly EOI (month-end 6:30 PM)',
+    hour: 18,
+    minute: 30,
+    catchUntilHour: 21,
+    catchUntilMinute: 30,
   },
 ]
 
@@ -213,10 +232,22 @@ async function sendPack(id: SuiteDailyPackId, force?: boolean) {
     return sendMisDirectorDailyPack(misTodayIst(), { force })
   }
   if (id === 'securityjob-regs') {
-    const { sendDailySecurityJobRegistrationsMail } = await import(
+    const { sendSecurityJobEoiDigestMail } = await import(
       './recruitment/daily-registrations-mail.js'
     )
-    return sendDailySecurityJobRegistrationsMail({ force })
+    return sendSecurityJobEoiDigestMail({ force, period: 'daily' })
+  }
+  if (id === 'securityjob-eoi-weekly') {
+    const { sendSecurityJobEoiDigestMail } = await import(
+      './recruitment/daily-registrations-mail.js'
+    )
+    return sendSecurityJobEoiDigestMail({ force, period: 'weekly' })
+  }
+  if (id === 'securityjob-eoi-monthly') {
+    const { sendSecurityJobEoiDigestMail } = await import(
+      './recruitment/daily-registrations-mail.js'
+    )
+    return sendSecurityJobEoiDigestMail({ force, period: 'monthly' })
   }
   const { sendMisDailyCommandReport } = await import('./mis/daily-command-report.js')
   return sendMisDailyCommandReport(misTodayIst(), { force })
