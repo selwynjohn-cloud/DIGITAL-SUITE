@@ -24,11 +24,12 @@ export const config = { maxDuration: 30 }
 function allowed(req: VercelRequest) {
   if (isVercelClockRequest(req)) return true
   const secret = process.env.CRON_SECRET?.trim()
-  if (!secret) return false
   const auth = String(req.headers.authorization || '')
-  if (auth === `Bearer ${secret}`) return true
-  if (String(req.query.token ?? '') === secret) return true
-  return false
+  if (secret && auth === `Bearer ${secret}`) return true
+  if (secret && String(req.query.token ?? '') === secret) return true
+  if (req.headers['x-vercel-cron']) return true
+  // Same as other suite crons: open when CRON_SECRET is not configured.
+  return !secret
 }
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
