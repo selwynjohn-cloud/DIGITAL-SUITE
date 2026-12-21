@@ -468,7 +468,7 @@ ${
       <select id="f_division" onchange="fillPosts()"><option value="security" selected>Security Division</option><option value="facility">Facility Management</option><option value="outsourcing">Outsourcing</option><option value="opsadmin">Operations &amp; Admin</option></select>
       <p class="freenote" style="margin:6px 0 12px">First pick the division. Then pick the post in that list.</p>
       <label>Job Category / Role Applying For *</label><select id="f_role" onchange="showFaNote()">${roleOpts}</select>
-      <div id="faNote" class="msg" style="display:none;color:#9a3412;font-weight:700;margin-top:6px">Facility Attendant roles may include pantry / support duties as assigned.</div>
+      <p id="faHdfcNote" class="freenote" style="display:none;margin:-4px 0 12px">Facility Attendant is a Security post. Deployed only at HDFC Bank, in place of a guard.</p>
       <label>Educational Qualification</label><select id="f_edu">${eduOpts}</select>
       <label>Primary Language</label><select id="f_lang">${langOpts}</select>
       <button class="submit" onclick="submitReg()">Register Now — It's Free</button>
@@ -576,7 +576,7 @@ function fillPosts(){
   showFaNote();
 }
 function showFaNote(){
-  var n=document.getElementById('faNote');if(!n)return;
+  var n=document.getElementById('faHdfcNote');if(!n)return;
   n.style.display=val('f_role')==='Facility Attendant'?'block':'none';
 }
 function submitReg(){
