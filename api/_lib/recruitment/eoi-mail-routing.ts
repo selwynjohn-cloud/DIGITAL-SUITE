@@ -129,6 +129,25 @@ export function normalizeSjDivision(raw: unknown): SjDivision | '' {
   return ''
 }
 
+/** Puducherry UT locations (both spellings) that use the Pondicherry EOI thank-you. */
+export function isSjPondicherryLocation(location: unknown): boolean {
+  const loc = String(location || '')
+    .trim()
+    .toLowerCase()
+  if (!loc) return false
+  return /puducherry|pondicherry|\bpondy\b|karaikkal|karaikal|\byanam\b|\bmahe\b/.test(loc)
+}
+
+/**
+ * Candidate-facing EOI thank-you (Pondicherry Team / hospital docs), not the old
+ * Security centre + ask-date page. Outsourcing anywhere, or any division in
+ * Puducherry / Pondicherry / Karaikkal / Yanam / Mahe.
+ */
+export function isSjEoiThankYou(opts: { location?: unknown; division?: unknown; role?: unknown }): boolean {
+  if (isSjPondicherryLocation(opts.location)) return true
+  return resolveSjDivision({ division: opts.division, role: opts.role }) === 'outsourcing'
+}
+
 /** Resolve division from stored field, else infer from role. */
 export function resolveSjDivision(opts: { division?: unknown; role?: unknown }): SjDivision {
   const fromField = normalizeSjDivision(opts.division)

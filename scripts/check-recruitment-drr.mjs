@@ -553,6 +553,9 @@ if (
   !askDate.includes('Never Fast2SMS') ||
   askDate.includes('fast2sms.com') ||
   !sjRegFile.includes('sendSjRegThankYouByDivision') ||
+  !sjRegFile.includes('isSjEoiThankYou') ||
+  !askDate.includes('buildSjPondicherryEoiThankYouText') ||
+  !askDate.includes('Our Pondicherry Team will contact you') ||
   !pulseHook.includes('handleSjRegAskDateReply') ||
   !sjPages.includes('Thank you WhatsApp') ||
   !fs.existsSync(path.join(root, 'api/securityjob/join-date.ts'))

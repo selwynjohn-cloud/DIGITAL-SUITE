@@ -402,6 +402,9 @@ export const CITY_OPTIONS: { city: string; code: string; st: string }[] = [
   { city: 'Chandigarh', code: 'IXC', st: 'CHD' },
   { city: 'Goa', code: 'GOI', st: 'GOA' },
   { city: 'Patna', code: 'PAT', st: 'BIH' },
+  { city: 'Puducherry', code: 'PNY', st: 'PDY' },
+  { city: 'Karaikkal', code: 'KKL', st: 'PDY' },
+  { city: 'Yanam', code: 'YNM', st: 'PDY' },
   { city: 'Other', code: 'OTH', st: 'IND' },
 ]
 
@@ -544,7 +547,13 @@ export function normalizeApplicant(a: SjApplicant): SjApplicant {
 
 /** Build a registration code: ST/CODE/00000/DDMMYYYY-HHMM (from the city). */
 export function buildRegCode(city: string, serial: number, when: Date): string {
-  const c = (city || '').trim().toLowerCase()
+  const raw = (city || '').trim().toLowerCase()
+  const aliases: Record<string, string> = {
+    pondicherry: 'puducherry',
+    pondy: 'puducherry',
+    karaikal: 'karaikkal',
+  }
+  const c = aliases[raw] || raw
   const match = CITY_OPTIONS.find((o) => o.city.toLowerCase() === c)
   const st = match ? match.st : (city.replace(/[^a-z]/gi, '').slice(0, 3).toUpperCase() || 'IND')
   const code = match ? match.code : (city.replace(/[^a-z]/gi, '').slice(0, 3).toUpperCase() || 'OTH')

@@ -14,6 +14,7 @@ import {
   SJ_ASK_DATE_BUTTONS,
   buildSjNonSecurityThankYouText,
   buildSjOutsourcingBlastText,
+  buildSjPondicherryEoiThankYouText,
   buildSjRegThankYouAskText,
   sjAskDatePhone,
 } from '../_lib/recruitment/sj-reg-ask-date.js'
@@ -73,12 +74,12 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     out.security = { ok: Boolean(sent?.ok), text }
   }
 
-  if (kind === 'outsourcing') {
-    const text = buildSjOutsourcingBlastText({
+  if (kind === 'outsourcing' || kind === 'puducherry' || kind === 'pondicherry' || kind === 'eoi') {
+    const text = buildSjPondicherryEoiThankYouText({
       name: 'Preview Candidate',
-      regCode: 'PREVIEW/OPS/00002/16122026-0000',
+      regCode: 'PREVIEW/PDY/00002/21122026-0000',
     })
-    const sent = await waSendText(chat, `[PREVIEW — Outsourcing hospital job]\n\n${text}`)
+    const sent = await waSendText(chat, `[PREVIEW — Pondicherry / Outsourcing EOI]\n\n${text}`)
     out.other = { ok: Boolean(sent?.ok), text }
   } else if (kind === 'other' || kind === 'both' || kind === 'facility' || kind === 'opsadmin') {
     const text = buildSjNonSecurityThankYouText({
