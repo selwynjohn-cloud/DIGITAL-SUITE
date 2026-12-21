@@ -193,6 +193,9 @@ if (
 ) {
   fail('EOI routing must cover recruitment, sridhar.m, selvam.k, puducherry')
 } else ok('EOI routing covers recruitment / sridhar.m / selvam.k+puducherry')
+if (!eoiRoute.includes('isSjPondicherryLocation') || !eoiRoute.includes('isSjEoiThankYou')) {
+  fail('Puducherry / Pondicherry locations must use the EOI thank-you, not the old Security page')
+} else ok('Puducherry / Pondicherry locations get EOI thank-you')
 if (!sjRegs.includes('suiteDirectorEmail') || !sjRegs.includes('6:30 PM IST')) {
   fail('6:30 PM SecurityJob EOI must CC Director')
 } else ok('6:30 PM SecurityJob EOI CC Director')

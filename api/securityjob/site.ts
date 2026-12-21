@@ -600,6 +600,37 @@ function submitReg(){
   fetch('/api/securityjob/register',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:name,phone:phone,email:email,dob:dob,location:city,division:val('f_division'),role:val('f_role'),experience:val('f_exp'),education:val('f_edu'),language:val('f_lang'),photo:photoData})})
     .then(function(r){return r.json();}).then(function(res){
       if(res.ok){var b=document.getElementById('okBox');document.getElementById('formInner').style.display='none';b.style.display='block';
+        var divNow=String(res.division||val('f_division')||'security').toLowerCase();
+        var pondy=/puducherry|pondicherry|pondy|karaikkal|karaikal|yanam|mahe/i.test(city);
+        var eoi=Boolean(res.eoi)||pondy||divNow==='outsourcing';
+        if(eoi){
+          b.innerHTML='<div style="font-size:44px;line-height:1">✅</div>'+
+            '<div style="font-size:20px;font-weight:900;color:#15803d;margin-top:6px">Thank you, '+name+'!</div>'+
+            '<div style="font-size:14px;margin-top:6px">We have received your Expression of Interest (EOI) application.</div>'+
+            '<div style="margin:16px auto;max-width:340px;background:#14224f;color:#fff;border-radius:12px;padding:14px">'+
+              '<div style="font-size:12px;color:#c9a84c;font-weight:700;letter-spacing:.5px">YOUR APPLICATION NUMBER</div>'+
+              '<div style="font-size:20px;font-weight:900;letter-spacing:1px;margin-top:4px">'+res.regCode+'</div>'+
+              '<div style="font-size:12px;color:#c9a84c;margin-top:8px">Received on</div>'+
+              '<div style="font-size:15px;font-weight:700;margin-top:2px">'+(res.registeredAt||'')+'</div>'+
+            '</div>'+
+            '<div style="margin:0 auto;max-width:340px;background:#fff7ed;border:2px solid #c9a84c;border-radius:12px;padding:14px;text-align:left;font-size:13px;color:#334155;line-height:1.5">'+
+              '<div style="font-weight:800;color:#14224f">Keep the following documents ready. Our Pondicherry Team will contact you.</div>'+
+              '<ol style="margin:8px 0 8px;padding-left:18px">'+
+                '<li>Education / Technical Certificates</li>'+
+                '<li>Experience certificate</li>'+
+                '<li>Aadhaar Card</li>'+
+                '<li>Police Verification Certificate</li>'+
+                '<li>Medical Fitness certificate to work in Hospitals</li>'+
+                '<li>PF UAN copy (if applicable)</li>'+
+                '<li>Driving skill test certificate from any authorised driving school (Only for Drivers)</li>'+
+              '</ol>'+
+              '<div>The selection will be based on skill test and experience in Hospitals.</div>'+
+              '<div style="margin-top:8px">Please keep this application number. This only confirms we received your EOI. It does not confirm selection or joining.</div>'+
+            '</div>';
+          window.SJ_JOIN=null;
+          window.scrollTo({top:document.getElementById('register').offsetTop-20,behavior:'smooth'});
+          return;
+        }
         var c=res.centre||{};
         var centreTitle=c.fallback?'Our Central Command Centre':(c.nearby?'Nearest Recruitment Centre — '+c.city:'Your Recruitment Centre — '+c.city);
         var centreNote=c.fallback
@@ -612,7 +643,7 @@ function submitReg(){
           '<div><b>Help Desk:</b> <a href="tel:+918500915599" style="color:#1d4ed8;font-weight:800;text-decoration:none">'+(c.helpDesk||'+91 8500915599')+'</a></div>'+
           '<div style="margin-top:4px"><b>Central Command Centre:</b> <a href="tel:+919248707070" style="color:#1d4ed8;font-weight:800;text-decoration:none">'+(c.centralCommand||'+91 9248707070')+'</a></div>'+
           '</div>';
-        var isSecurity=(String(res.division||val('f_division')||'security').toLowerCase()==='security');
+        var isSecurity=(divNow==='security');
         var headHtml='<div style="font-size:44px;line-height:1">✅</div>'+
           '<div style="font-size:20px;font-weight:900;color:#15803d;margin-top:6px">Thank you, '+name+'!</div>'+
           '<div style="font-size:14px;margin-top:6px">Your registration is received successfully.</div>'+

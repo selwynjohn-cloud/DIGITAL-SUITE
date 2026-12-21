@@ -15,6 +15,7 @@ import { queueOrPlaceSjAiCall } from '../_lib/recruitment/sj-ai-call.js'
 import {
   SJ_DIVISION_LABEL,
   instantEoiRecipients,
+  isSjEoiThankYou,
   resolveSjDivision,
 } from '../_lib/recruitment/eoi-mail-routing.js'
 import { suiteDirectorEmail } from '../_lib/suite-mail.js'
@@ -46,12 +47,14 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   }
 
   const division = resolveSjDivision({ division: body.division, role: body.role })
+  const location = s(body.location)
+  const eoi = isSjEoiThankYou({ location, division, role: body.role })
   const applicant = await addApplicant({
     name,
     phone,
     email: s(body.email, 120).toLowerCase(),
     dob,
-    location: s(body.location),
+    location,
     division,
     role: s(body.role),
     experience: s(body.experience),
@@ -73,8 +76,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   } catch {
     /* WhatsApp must not block the thank-you page */
   }
-  // AI call-back / tentative-date voice flow is Security Division only.
-  if (division === 'security') {
+  // AI call-back / tentative-date voice flow is Security Division only,
+  // and never for Pondicherry / Outsourcing EOI thank-you.
+  if (division === 'security' && !eoi) {
     try {
       await queueOrPlaceSjAiCall({
         phone: applicant.phone,
@@ -142,6 +146,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     regCode: applicant.regCode,
     registeredAt: applicant.createdAt,
     division,
+    eoi,
     centre: {
       city: centre.city,
       mapsUrl: centre.mapsUrl,
