@@ -1,18 +1,29 @@
 /**
  * Guards Wage Slip — self-service handlers for /my-wage-slip
  * Ops: clients | pin | verify | emp
+ *
+ * Security: identity from wage sheet phone / HOD links only (never complaint register).
+ * Rate limits on PIN send, PIN verify, and Emp+bank attempts. Fail-mail throttled.
  */
 
+import { randomInt } from 'node:crypto'
 import { Resend } from 'resend'
 import { sendPinSms } from '../sms.js'
 import { pinMailFrom, sendSuiteEmail } from '../suite-mail.js'
 import { waSendText, whatsappChatId, whatsappConfigured } from '../pulse/whatsapp.js'
 import { getBranches } from '../mis/store.js'
-import { getComplaints, branchDisplayName } from './store.js'
+import { branchDisplayName } from './store.js'
+import {
+  markPinSent,
+  pinRecentlySent,
+  tryAcquirePinSendLock,
+} from '../pin-store.js'
 import {
   PAYROLL_MAIL,
   SELF_URL,
   appendFail,
+  claimFailMailSlot,
+  countFailsToday,
   escapeHtml,
   getLinks,
   getPins,
@@ -32,11 +43,18 @@ export type WageSelfBody = Record<string, unknown>
 
 type Hit = { sheet: WageSheet; row: WageRow }
 
+const WAGE_PIN_APP = 'wage-slip'
+const EMP_MAX_TRIES = 8
+const PIN_VERIFY_MAX = 5
+const GENERIC_EMP_FAIL =
+  'Could not open the Wage Slip. Check Emp Id and the last 4 digits of your bank account, or ask Payroll.'
+
 function digits(s: string) {
   return String(s || '').replace(/\D/g, '')
 }
 
-async function notifyPayrollFail(subject: string, detail: string) {
+async function notifyPayrollFail(subject: string, detail: string, throttleKey: string) {
+  if (!(await claimFailMailSlot(throttleKey))) return
   const apiKey = process.env.RESEND_API_KEY?.trim()
   if (!apiKey) return
   try {
@@ -53,11 +71,16 @@ async function notifyPayrollFail(subject: string, detail: string) {
   }
 }
 
-async function logFail(fail: WageFail, mailSubject: string) {
+async function logFail(fail: WageFail, mailSubject: string, throttleKey: string) {
   await appendFail(fail)
-  await notifyPayrollFail(mailSubject, `${fail.reason}${fail.empId ? ` · Emp Id ${fail.empId}` : ''}${fail.mobile ? ` · mobile ${fail.mobile}` : ''}${fail.site ? ` · ${fail.site}` : ''}`)
+  await notifyPayrollFail(
+    mailSubject,
+    `${fail.reason}${fail.empId ? ` · Emp Id ${fail.empId}` : ''}${fail.mobile ? ` · mobile ${fail.mobile}` : ''}${fail.site ? ` · ${fail.site}` : ''}`,
+    throttleKey,
+  )
 }
 
+/** Emp Ids whose linked phone matches — payroll/HOD links only (not complaint register). */
 async function resolveMobileIds(mobile: string): Promise<string[]> {
   const m = phone10(mobile)
   if (m.length !== 10) return []
@@ -65,14 +88,6 @@ async function resolveMobileIds(mobile: string): Promise<string[]> {
   const links = await getLinks()
   for (const [empId, link] of Object.entries(links)) {
     if (phone10(link.phone) === m) ids.add(empId)
-  }
-  try {
-    const complaints = await getComplaints()
-    for (const c of complaints) {
-      if (phone10(c.mobile) === m && c.idNo) ids.add(String(c.idNo).trim())
-    }
-  } catch {
-    /* optional */
   }
   return [...ids]
 }
@@ -86,6 +101,7 @@ async function findSelfRowsByMobile(mobile: string): Promise<Hit[]> {
   for (const sheet of sheets) {
     for (const row of sheet.rows) {
       const phone = phone10(row.phone)
+      // Sheet phone match, or HOD-linked phone for this Emp Id — never complaint idNo.
       if (phone === m || (row.empId && linkedIds.has(row.empId))) {
         hits.push({ sheet, row })
       }
@@ -158,7 +174,9 @@ ${hits
       clientName: sheet.clientName,
       net: row.net,
       desg: row.desg,
-    }).replace(/<!doctype[\s\S]*?<body[^>]*>/i, '').replace(/<\/body>[\s\S]*$/i, ''),
+    })
+      .replace(/<!doctype[\s\S]*?<body[^>]*>/i, '')
+      .replace(/<\/body>[\s\S]*$/i, ''),
   )
   .join('<hr style="border:0;height:16px">')}
 </body></html>`
@@ -196,6 +214,14 @@ async function pinOp(body: WageSelfBody) {
   if (mobile.length !== 10) {
     return { ok: false, error: 'Enter a valid 10-digit mobile number.' }
   }
+
+  if (await pinRecentlySent(mobile, WAGE_PIN_APP)) {
+    return { ok: false, error: 'PIN already sent. Wait about 90 seconds, then try again.' }
+  }
+  if (!(await tryAcquirePinSendLock(mobile, WAGE_PIN_APP))) {
+    return { ok: false, error: 'PIN already sending. Please wait a moment.' }
+  }
+
   const hits = await findSelfRowsByMobile(mobile)
   if (!hits.length) {
     await logFail(
@@ -207,16 +233,23 @@ async function pinOp(body: WageSelfBody) {
         reason: 'Mobile number not on any Wage Slip for last month',
       },
       `Wage Slip download failed — mobile ${mobile}`,
+      `pin:${mobile}`,
     )
-    return { ok: false, error: 'This mobile number is not on last month’s Wage Slip. Try Emp Id + bank digits, or ask Payroll.' }
+    // Same shape whether or not the number is on a sheet (avoid enumeration via timing alone is hard; keep message).
+    return {
+      ok: false,
+      error: 'This mobile number is not on last month’s Wage Slip. Try Emp Id + bank digits, or ask Payroll.',
+    }
   }
-  const pin = String(Math.floor(100000 + Math.random() * 900000))
+
+  const pin = String(randomInt(100000, 1000000))
   const pins = await getPins()
   pins[mobile] = {
     mobile,
     pin,
     expiresAt: Date.now() + 15 * 60 * 1000,
     createdAt: new Date().toISOString(),
+    attempts: 0,
   }
   await savePins(pins)
 
@@ -250,9 +283,11 @@ async function pinOp(body: WageSelfBody) {
         reason: 'Could not send PIN on WhatsApp or SMS',
       },
       `Wage Slip download failed — PIN not sent · ${mobile}`,
+      `pin-send:${mobile}`,
     )
     return { ok: false, error: 'Could not send the PIN. Please try again in a minute, or use Emp Id + bank digits.' }
   }
+  await markPinSent(mobile, WAGE_PIN_APP)
   return { ok: true, sent: true, via: channel, masked: `******${mobile.slice(-4)}` }
 }
 
@@ -264,16 +299,43 @@ async function verifyOp(body: WageSelfBody) {
   }
   const pins = await getPins()
   const rec = pins[mobile]
-  if (!rec || rec.pin !== pin || Number(rec.expiresAt) < Date.now()) {
+  if (!rec || Number(rec.expiresAt) < Date.now()) {
     await logFail(
       {
         at: new Date().toISOString(),
         how: 'verify',
         mobile,
-        reason: !rec ? 'PIN not found' : Number(rec.expiresAt) < Date.now() ? 'PIN expired' : 'Wrong PIN',
+        reason: !rec ? 'PIN not found' : 'PIN expired',
       },
       `Wage Slip download failed — PIN · ${mobile}`,
+      `verify:${mobile}`,
     )
+    return { ok: false, error: 'PIN is wrong or expired. Request a new PIN.' }
+  }
+  if ((rec.attempts || 0) >= PIN_VERIFY_MAX) {
+    delete pins[mobile]
+    await savePins(pins)
+    return { ok: false, error: 'Too many wrong PINs. Request a new PIN.' }
+  }
+  if (rec.pin !== pin) {
+    rec.attempts = (rec.attempts || 0) + 1
+    pins[mobile] = rec
+    await savePins(pins)
+    await logFail(
+      {
+        at: new Date().toISOString(),
+        how: 'verify',
+        mobile,
+        reason: 'Wrong PIN',
+      },
+      `Wage Slip download failed — PIN · ${mobile}`,
+      `verify:${mobile}`,
+    )
+    if (rec.attempts >= PIN_VERIFY_MAX) {
+      delete pins[mobile]
+      await savePins(pins)
+      return { ok: false, error: 'Too many wrong PINs. Request a new PIN.' }
+    }
     return { ok: false, error: 'PIN is wrong or expired. Request a new PIN.' }
   }
   const hits = await findSelfRowsByMobile(mobile)
@@ -292,6 +354,7 @@ async function verifyOp(body: WageSelfBody) {
         reason: 'Already downloaded 2 times',
       },
       `Wage Slip download failed — limit · ${hits[0].row.empId}`,
+      `limit:${hits[0].row.empId}`,
     )
     return { ok: false, error: 'You already downloaded this Wage Slip 2 times.' }
   }
@@ -309,28 +372,27 @@ async function empOp(body: WageSelfBody) {
   if (!empId || last4.length !== 4) {
     return { ok: false, error: 'Enter Emp Id and the last 4 digits of the bank account.' }
   }
+
+  const tries = await countFailsToday({ empId, how: 'emp' })
+  if (tries >= EMP_MAX_TRIES) {
+    return { ok: false, error: 'Too many attempts for this Emp Id today. Try again tomorrow or ask Payroll.' }
+  }
+
   const hits = await findSelfRowsByEmp(empId, last4)
   if (!hits.length) {
-    // Check if emp exists but bank wrong
-    const month = selfMonth()
-    const sheets = (await getSheets()).filter((s) => s.month === month)
-    const any = sheets.some((s) => s.rows.some((r) => r.empId === empId))
     await logFail(
       {
         at: new Date().toISOString(),
         how: 'emp',
         empId,
         site: String(body.site || ''),
-        reason: any ? 'Bank digits did not match' : 'Emp Id not in any Wage Slip for last month',
+        reason: 'Emp Id / bank digits did not match',
       },
       `Wage Slip download failed — Emp Id ${empId}`,
+      `emp:${empId}`,
     )
-    return {
-      ok: false,
-      error: any
-        ? 'Bank account digits do not match. Check the last 4 digits on your passbook / Wage Slip.'
-        : 'Emp Id is not on last month’s Wage Slip. Ask Payroll to upload your client’s file.',
-    }
+    // Generic — do not disclose whether Emp Id exists.
+    return { ok: false, error: GENERIC_EMP_FAIL }
   }
   if (hits.every((h) => (h.row.downloads || 0) >= 2)) {
     await logFail(
@@ -342,6 +404,7 @@ async function empOp(body: WageSelfBody) {
         reason: 'Already downloaded 2 times',
       },
       `Wage Slip download failed — limit · ${empId}`,
+      `limit:${empId}`,
     )
     return { ok: false, error: 'You already downloaded this Wage Slip 2 times.' }
   }

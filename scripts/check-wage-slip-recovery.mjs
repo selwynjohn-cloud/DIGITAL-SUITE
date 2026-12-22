@@ -24,10 +24,20 @@ function mustInclude(rel, needle, why) {
   if (t && !t.includes(needle)) errors.push(`${rel} must include ${JSON.stringify(needle)} (${why})`)
 }
 
+function mustNotInclude(rel, needle, why) {
+  const t = read(rel)
+  if (t && t.includes(needle)) errors.push(`${rel} must not include ${JSON.stringify(needle)} (${why})`)
+}
+
 mustInclude('api/_lib/guards/wage-store.ts', 'WAGE_REMEMBER_KEY', 'Redis key discovery')
 mustInclude('api/_lib/guards/wage-self.ts', 'handleWageSelf', 'self-service entry')
 mustInclude('api/_lib/guards/wage-self.ts', 'list,', 'clients list for my-wage-slip')
+mustInclude('api/_lib/guards/wage-self.ts', 'randomInt', 'crypto PIN')
+mustInclude('api/_lib/guards/wage-self.ts', 'EMP_MAX_TRIES', 'emp attempt cap')
+mustNotInclude('api/_lib/guards/wage-self.ts', 'getComplaints', 'no complaint-register identity binding')
 mustInclude('api/_lib/guards/wage-admin.ts', 'handleWageAction', 'HOD wage entry')
+mustInclude('api/_lib/guards/wage-admin.ts', 'requireManagement', 'mgmt-only payroll QR ops')
+mustInclude('api/_lib/guards/wage-store.ts', 'GUARDS_WAGE_ALLOW_KEY_SCAN', 'KEYS scan gated')
 mustInclude('api/recruitment/outsourcing-apply.ts', 'handleWageSelf', 'mywage POST')
 mustInclude("api/recruitment/outsourcing-apply.ts", "page || '') === 'mywage'", 'my-wage page query')
 mustInclude('api/payroll/wage.ts', 'UPLOAD_URL_BASE', 'payroll upload page')

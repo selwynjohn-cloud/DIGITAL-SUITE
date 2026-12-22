@@ -95,6 +95,8 @@ export type WagePin = {
   pin: string
   expiresAt: number
   createdAt: string
+  /** Wrong verify attempts for this PIN (lock after 5). */
+  attempts?: number
 }
 
 export type WageLink = {
@@ -283,8 +285,19 @@ function recomputeSheetStats(sheet: WageSheet): WageSheet {
   }
 }
 
-export async function discoverSheetsKey(): Promise<string> {
+/**
+ * Resolve the Redis key that holds wage sheets.
+ * Never runs KEYS on the public path — only remembered key, env override, and fixed candidates.
+ * One-shot KEYS scan is opt-in via GUARDS_WAGE_ALLOW_KEY_SCAN=1 (admin/ops only).
+ */
+export async function discoverSheetsKey(opts?: { allowScan?: boolean }): Promise<string> {
   if (!storageOk()) return WAGE_DEFAULT_SHEETS_KEY
+
+  const envKey = process.env.GUARDS_WAGE_SHEETS_KEY?.trim()
+  if (envKey) {
+    await setRaw(WAGE_REMEMBER_KEY, envKey)
+    return envKey
+  }
 
   const remembered = await getRaw(WAGE_REMEMBER_KEY)
   if (typeof remembered === 'string' && remembered.trim()) {
@@ -300,18 +313,20 @@ export async function discoverSheetsKey(): Promise<string> {
     }
   }
 
-  const patterns = ["guards:*wage*", "wage*"]
-  for (const pattern of patterns) {
-    const res = await redisCommand(['KEYS', pattern])
-    const keys = Array.isArray(res?.result) ? (res!.result as string[]) : []
-    for (const key of keys) {
-      if (!key || key === WAGE_REMEMBER_KEY || key === WAGE_META_KEY) continue
-      if (key === WAGE_FAILS_KEY || key === WAGE_PINS_KEY || key === WAGE_LINKS_KEY) continue
-      if (key.startsWith(WAGE_UPLOAD_PART_PREFIX)) continue
-      const data = await getRaw(key)
-      if (extractSheets(data)) {
-        await setRaw(WAGE_REMEMBER_KEY, key)
-        return key
+  if (opts?.allowScan && process.env.GUARDS_WAGE_ALLOW_KEY_SCAN?.trim() === '1') {
+    const patterns = ['guards:*wage*', 'wage*']
+    for (const pattern of patterns) {
+      const res = await redisCommand(['KEYS', pattern])
+      const keys = Array.isArray(res?.result) ? (res!.result as string[]) : []
+      for (const key of keys) {
+        if (!key || key === WAGE_REMEMBER_KEY || key === WAGE_META_KEY) continue
+        if (key === WAGE_FAILS_KEY || key === WAGE_PINS_KEY || key === WAGE_LINKS_KEY) continue
+        if (key.startsWith(WAGE_UPLOAD_PART_PREFIX)) continue
+        const data = await getRaw(key)
+        if (extractSheets(data)) {
+          await setRaw(WAGE_REMEMBER_KEY, key)
+          return key
+        }
       }
     }
   }
@@ -366,7 +381,28 @@ export async function saveFails(list: WageFail[]): Promise<boolean> {
 export async function appendFail(fail: WageFail): Promise<void> {
   const list = await getFails()
   list.push(fail)
+  if (list.length > 5000) list.splice(0, list.length - 5000)
   await saveFails(list)
+}
+
+/** Count fails for an Emp Id (or mobile) on the IST calendar day. */
+export async function countFailsToday(opts: { empId?: string; mobile?: string; how?: string }): Promise<number> {
+  const today = new Date(Date.now() + 330 * 60_000).toISOString().slice(0, 10)
+  const fails = await getFails()
+  return fails.filter((f) => {
+    if (String(f.at || '').slice(0, 10) !== today) return false
+    if (opts.empId && f.empId !== opts.empId) return false
+    if (opts.mobile && phone10(f.mobile || '') !== phone10(opts.mobile)) return false
+    if (opts.how && f.how !== opts.how) return false
+    return Boolean(opts.empId || opts.mobile)
+  }).length
+}
+
+/** At most one payroll fail-mail per key per window (seconds). */
+export async function claimFailMailSlot(key: string, windowSec = 1800): Promise<boolean> {
+  if (!storageOk() || !key) return false
+  const res = await redisCommand(['SET', `guards:wage:failmail:${key}`, '1', 'NX', 'EX', windowSec])
+  return res?.result === 'OK'
 }
 
 export async function getPins(): Promise<Record<string, WagePin>> {

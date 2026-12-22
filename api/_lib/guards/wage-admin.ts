@@ -65,6 +65,26 @@ function scopeBranch(user: WageUser, body: WageBody): string {
   return String(user.branchId || body.branchId || '').trim()
 }
 
+function requireManagement(user: WageUser) {
+  if (!user.isManagement) return fail('Management only.')
+  return null
+}
+
+function assertSheetAccess(
+  user: WageUser,
+  sheet: { branchId?: string } | null | undefined,
+  body: WageBody,
+): ReturnType<typeof fail> | null {
+  if (!sheet) return fail('Not found.')
+  if (user.isManagement) return null
+  const branchId = scopeBranch(user, body)
+  if (branchId && sheet.branchId && sheet.branchId !== branchId) {
+    return fail('This Wage Slip is for another branch.')
+  }
+  if (!branchId) return fail('Branch not set. Sign in again.')
+  return null
+}
+
 function sheetSummary(s: WageSheet) {
   return {
     id: s.id,
@@ -87,16 +107,18 @@ function uploadUrlFromKey(key: string) {
   return `${UPLOAD_URL_BASE}?k=${encodeURIComponent(key)}`
 }
 
-async function metaWithUrls(meta?: WageMeta) {
+async function metaWithUrls(meta?: WageMeta, user?: WageUser) {
   const m = meta || (await getMeta())
   const uploadUrl = m.uploadKey ? m.uploadUrl || uploadUrlFromKey(m.uploadKey) : ''
+  const canQr = Boolean(user?.isManagement)
   return {
-    uploadUrl,
-    uploadKey: m.uploadKey,
+    uploadUrl: canQr ? uploadUrl : '',
+    // Never return the raw upload key to non-management callers.
+    uploadKey: canQr ? m.uploadKey : '',
     qrSentAt: m.qrSentAt,
     qrSentTo: m.qrSentTo,
     selfUrl: SELF_URL,
-    canQr: true,
+    canQr,
   }
 }
 
@@ -279,7 +301,7 @@ async function opClients(user: WageUser, body: WageBody) {
     .filter((c) => c.active !== false)
     .filter((c) => !branchId || c.branchId === branchId)
     .map((c) => ({ id: c.id, name: c.name, branchId: c.branchId }))
-  const meta = await metaWithUrls()
+  const meta = await metaWithUrls(undefined, user)
   return ok({ clients: list, ...meta })
 }
 
@@ -404,7 +426,11 @@ async function opDash(user: WageUser, body: WageBody) {
   })
 }
 
-async function opUploadPart(body: WageBody) {
+async function opUploadPart(user: WageUser, body: WageBody) {
+  // Authenticated upload chunk — require a signed-in Guards user (HOD or management).
+  if (!user.isManagement && !String(user.branchId || '').trim() && !String(user.email || '').trim()) {
+    return fail('Please sign in.')
+  }
   const uploadId = String(body.uploadId || '')
   const part = Number(body.part)
   const parts = Number(body.parts)
@@ -509,9 +535,8 @@ async function opRemove(user: WageUser, body: WageBody) {
 }
 
 async function opMakeKey(user: WageUser) {
-  if (!user.isManagement && !user.email) {
-    /* HOD can view; only management typically makes key — still allow */
-  }
+  const denied = requireManagement(user)
+  if (denied) return denied
   const token = randomToken()
   const meta: WageMeta = {
     uploadKey: token,
@@ -524,6 +549,8 @@ async function opMakeKey(user: WageUser) {
 }
 
 async function opSendQr(user: WageUser, body: WageBody) {
+  const denied = requireManagement(user)
+  if (denied) return denied
   const meta = await getMeta()
   if (!meta.uploadKey) return fail('Make the Payroll QR first.')
   const url = meta.uploadUrl || uploadUrlFromKey(meta.uploadKey)
@@ -580,13 +607,14 @@ async function opSendQr(user: WageUser, body: WageBody) {
   return ok({ results, qrSentAt: next.qrSentAt, qrSentTo: next.qrSentTo })
 }
 
-async function opLink(body: WageBody) {
+async function opLink(user: WageUser, body: WageBody) {
   const sheetId = String(body.sheetId || '')
   const empId = String(body.empId || '')
   const sheets = await getSheets()
   const sheet = sheets.find((s) => s.id === sheetId)
-  if (!sheet) return fail('Sheet not found.')
-  const row = sheet.rows.find((r) => r.empId === empId)
+  const denied = assertSheetAccess(user, sheet, body)
+  if (denied) return denied
+  const row = sheet!.rows.find((r) => r.empId === empId)
   if (!row) return fail('Employee not found.')
 
   const phone = phone10(String(body.phone || ''))
@@ -613,23 +641,24 @@ async function opLink(body: WageBody) {
   return ok({ row })
 }
 
-async function opSlipHtml(body: WageBody) {
+async function opSlipHtml(user: WageUser, body: WageBody) {
   const sheetId = String(body.sheetId || '')
   const empIds = Array.isArray(body.empIds) ? body.empIds.map(String).filter(Boolean) : []
   const sheets = await getSheets()
   const sheet = sheets.find((s) => s.id === sheetId)
-  if (!sheet) return fail('Sheet not found.')
-  const rows = empIds.length ? sheet.rows.filter((r) => empIds.includes(r.empId)) : sheet.rows
+  const denied = assertSheetAccess(user, sheet, body)
+  if (denied) return denied
+  const rows = empIds.length ? sheet!.rows.filter((r) => empIds.includes(r.empId)) : sheet!.rows
   if (!rows.length) return fail('No rows to show.')
   const html = rows
     .map((r) =>
       wageSlipHtml({
         name: r.name,
         empId: r.empId,
-        month: sheet.month,
-        monthLabel: sheet.monthLabel,
-        site: sheet.unitName,
-        clientName: sheet.clientName,
+        month: sheet!.month,
+        monthLabel: sheet!.monthLabel,
+        site: sheet!.unitName,
+        clientName: sheet!.clientName,
         net: r.net,
         desg: r.desg,
       }),
@@ -638,16 +667,17 @@ async function opSlipHtml(body: WageBody) {
   return ok({ html })
 }
 
-async function opSend(body: WageBody) {
+async function opSend(user: WageUser, body: WageBody) {
   const sheetId = String(body.sheetId || '')
   const empIds = Array.isArray(body.empIds) ? body.empIds.map(String).filter(Boolean) : []
   const sheets = await getSheets()
   const sheet = sheets.find((s) => s.id === sheetId)
-  if (!sheet) return fail('Sheet not found.')
+  const denied = assertSheetAccess(user, sheet, body)
+  if (denied) return denied
 
   let targets = empIds.length
-    ? sheet.rows.filter((r) => empIds.includes(r.empId))
-    : sheet.rows.filter((r) => !r.sentAt && (r.phone || r.email))
+    ? sheet!.rows.filter((r) => empIds.includes(r.empId))
+    : sheet!.rows.filter((r) => !r.sentAt && (r.phone || r.email))
   if (!empIds.length) targets = targets.slice(0, 20)
 
   let sent = 0
@@ -657,7 +687,7 @@ async function opSend(body: WageBody) {
 
   for (const row of targets) {
     if (!row.phone && !row.email) continue
-    const text = `Agile Security Force\nWage Slip — ${sheet.monthLabel || monthLabel(sheet.month)}\n${row.name} (${row.empId})\nNet pay: ₹ ${Number(row.net || 0).toLocaleString('en-IN')}\nSite: ${sheet.unitName}\n\nDownload your slip (2 times max):\n${SELF_URL}`
+    const text = `Agile Security Force\nWage Slip — ${sheet!.monthLabel || monthLabel(sheet!.month)}\n${row.name} (${row.empId})\nNet pay: ₹ ${Number(row.net || 0).toLocaleString('en-IN')}\nSite: ${sheet!.unitName}\n\nDownload your slip (2 times max):\n${SELF_URL}`
     let okSend = false
     if (row.phone && whatsappConfigured()) {
       const r = await waSendText(whatsappChatId(row.phone), text)
@@ -674,8 +704,8 @@ async function opSend(body: WageBody) {
           const r = await sendSuiteEmail(resend, {
             from: pinMailFrom(),
             to: row.email,
-            subject: `Your Wage Slip — ${sheet.monthLabel || monthLabel(sheet.month)}`,
-            html: `<p>Dear ${row.name},</p><p>Your wage slip for <b>${sheet.monthLabel}</b> is ready.</p><p>Net pay: <b>₹ ${Number(row.net || 0).toLocaleString('en-IN')}</b></p><p><a href="${SELF_URL}">Download My Wage Slip</a></p>`,
+            subject: `Your Wage Slip — ${sheet!.monthLabel || monthLabel(sheet!.month)}`,
+            html: `<p>Dear ${row.name},</p><p>Your wage slip for <b>${sheet!.monthLabel}</b> is ready.</p><p>Net pay: <b>₹ ${Number(row.net || 0).toLocaleString('en-IN')}</b></p><p><a href="${SELF_URL}">Download My Wage Slip</a></p>`,
             text,
           })
           if (!r.error) okSend = true
@@ -697,18 +727,26 @@ async function opSend(body: WageBody) {
   }
 
   await saveSheets(sheets)
-  const remaining = sheet.rows.filter((r) => !r.sentAt && (r.phone || r.email)).length
-  const noContact = sheet.rows.filter((r) => !r.phone && !r.email).length
+  const remaining = sheet!.rows.filter((r) => !r.sentAt && (r.phone || r.email)).length
+  const noContact = sheet!.rows.filter((r) => !r.phone && !r.email).length
   return ok({ sent, failed, errors: errors.slice(0, 8), remaining, noContact })
 }
 
-async function opHealth(body: WageBody) {
+async function opHealth(user: WageUser, body: WageBody) {
   const month = String(body.month || selfMonth()).slice(0, 7)
   const empId = String(body.empId || '').trim()
+  const branchId = scopeBranch(user, body)
   const sheets = await getSheets()
-  const monthSheets = sheets.filter((s) => s.month === month)
+  let monthSheets = sheets.filter((s) => s.month === month)
+  if (!user.isManagement) {
+    if (!branchId) return fail('Branch not set. Sign in again.')
+    monthSheets = monthSheets.filter((s) => !s.branchId || s.branchId === branchId)
+  }
   const byMonth: Record<string, number> = {}
-  for (const s of sheets) byMonth[s.month] = (byMonth[s.month] || 0) + 1
+  for (const s of sheets) {
+    if (!user.isManagement && branchId && s.branchId && s.branchId !== branchId) continue
+    byMonth[s.month] = (byMonth[s.month] || 0) + 1
+  }
 
   const sheetReports = monthSheets.map((s) => {
     const noBank = s.rows.filter((r) => !r.bankEnds && !digits(r.bankAccount)).map((r) => ({ empId: r.empId, name: r.name }))
@@ -735,6 +773,7 @@ async function opHealth(body: WageBody) {
     }
   })
 
+  // Never return bankEnds to HODs — that is the public self-service secret.
   const found = empId
     ? monthSheets.flatMap((s) =>
         s.rows
@@ -745,7 +784,9 @@ async function opHealth(body: WageBody) {
             unitName: s.unitName,
             branchId: s.branchId,
             hasBank: Boolean(r.bankEnds || digits(r.bankAccount)),
-            bankEnds: r.bankEnds || digits(r.bankAccount).slice(-4),
+            ...(user.isManagement
+              ? { bankEnds: r.bankEnds || digits(r.bankAccount).slice(-4) }
+              : {}),
             downloads: r.downloads || 0,
           })),
       )
@@ -778,7 +819,9 @@ function digits(s: string) {
   return String(s || '').replace(/\D/g, '')
 }
 
-async function opHealthReset(body: WageBody) {
+async function opHealthReset(user: WageUser, body: WageBody) {
+  const denied = requireManagement(user)
+  if (denied) return denied
   const empId = String(body.empId || '').trim()
   if (!empId) return fail('Emp Id required.')
   const fails = await getFails()
@@ -786,9 +829,14 @@ async function opHealthReset(body: WageBody) {
   return ok({ cleared: true })
 }
 
-async function opDlReport(body: WageBody) {
+async function opDlReport(user: WageUser, body: WageBody) {
   const month = String(body.month || selfMonth()).slice(0, 7)
-  const sheets = (await getSheets()).filter((s) => s.month === month)
+  const branchId = scopeBranch(user, body)
+  let sheets = (await getSheets()).filter((s) => s.month === month)
+  if (!user.isManagement) {
+    if (!branchId) return fail('Branch not set. Sign in again.')
+    sheets = sheets.filter((s) => !s.branchId || s.branchId === branchId)
+  }
   const fails = await getFails()
   const monthFails = fails.filter((f) => {
     // Prefer fails that relate to this month's downloads when timestamp is recent enough; keep all emp/pin misses
@@ -883,10 +931,15 @@ async function opDlReport(body: WageBody) {
   })
 }
 
-async function opReadyCheck(body: WageBody) {
+async function opReadyCheck(user: WageUser, body: WageBody) {
   const month = String(body.month || selfMonth()).slice(0, 7)
   const live = selfMonth()
-  const sheets = (await getSheets()).filter((s) => s.month === month)
+  const branchId = scopeBranch(user, body)
+  let sheets = (await getSheets()).filter((s) => s.month === month)
+  if (!user.isManagement) {
+    if (!branchId) return fail('Branch not set. Sign in again.')
+    sheets = sheets.filter((s) => !s.branchId || s.branchId === branchId)
+  }
   const cannot: {
     empId: string
     name: string
@@ -943,7 +996,7 @@ async function opReadyCheck(body: WageBody) {
   })
 }
 
-async function opStmtSave(body: WageBody) {
+async function opStmtSave(user: WageUser, body: WageBody) {
   const sheetId = String(body.sheetId || '')
   const email = String(body.email || '').trim().toLowerCase()
   const addressee = String(body.addressee || '')
@@ -952,24 +1005,26 @@ async function opStmtSave(body: WageBody) {
     .filter(Boolean)
   const sheets = await getSheets()
   const sheet = sheets.find((s) => s.id === sheetId)
-  if (!sheet) return fail('Sheet not found.')
-  const siblings = sheets.filter((s) => s.clientId === sheet.clientId && s.month === sheet.month)
+  const denied = assertSheetAccess(user, sheet, body)
+  if (denied) return denied
+  const siblings = sheets.filter((s) => s.clientId === sheet!.clientId && s.month === sheet!.month)
   for (const s of siblings) {
     s.letterEmail = email
     s.letterAddressee = addressee
   }
   await saveSheets(sheets)
-  return ok({ status: letterStatus(sheet, siblings) })
+  return ok({ status: letterStatus(sheet!, siblings) })
 }
 
-async function opStmtDoc(body: WageBody) {
+async function opStmtDoc(user: WageUser, body: WageBody) {
   const sheetId = String(body.sheetId || '')
   const kind = String(body.kind || 'letter')
   const sheets = await getSheets()
   const sheet = sheets.find((s) => s.id === sheetId)
-  if (!sheet) return fail('Sheet not found.')
-  const siblings = sheets.filter((s) => s.clientId === sheet.clientId && s.month === sheet.month)
-  const release = String(body.release || sheet.letterRelease || '')
+  const denied = assertSheetAccess(user, sheet, body)
+  if (denied) return denied
+  const siblings = sheets.filter((s) => s.clientId === sheet!.clientId && s.month === sheet!.month)
+  const release = String(body.release || sheet!.letterRelease || '')
 
   if (kind === 'xlsx') {
     const aoa: (string | number)[][] = [
@@ -989,19 +1044,19 @@ async function opStmtDoc(body: WageBody) {
     return ok({
       b64: Buffer.from(buf).toString('base64'),
       type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-      filename: `Wages ${sheet.clientName} ${sheet.monthLabel}.xlsx`,
+      filename: `Wages ${sheet!.clientName} ${sheet!.monthLabel}.xlsx`,
     })
   }
 
   const sites = siblings
     .map((s, i) => `${i + 1}. ${s.unitName} — ${s.count} employees — Net ₹ ${Number(s.net || 0).toLocaleString('en-IN')}`)
     .join('<br>')
-  const html = `<!doctype html><html><head><meta charset="utf-8"><title>Wages ${sheet.clientName}</title>
+  const html = `<!doctype html><html><head><meta charset="utf-8"><title>Wages ${sheet!.clientName}</title>
 <style>body{font-family:Georgia,serif;color:#0f172a;padding:32px;max-width:720px;margin:0 auto}h1{font-size:22px}table{border-collapse:collapse;width:100%;font-size:13px}td,th{border:1px solid #cbd5e1;padding:6px 8px;text-align:left}</style></head><body>
 <h1>Agile Security Force Private Limited</h1>
-<p>Covering letter — wages for <b>${sheet.clientName}</b> — <b>${sheet.monthLabel || monthLabel(sheet.month)}</b></p>
+<p>Covering letter — wages for <b>${sheet!.clientName}</b> — <b>${sheet!.monthLabel || monthLabel(sheet!.month)}</b></p>
 ${release ? `<p>Wages released on: ${release}</p>` : ''}
-<p>Ref: ${sheet.letterRef || `WS/${sheet.month}/${sheet.clientId}`}</p>
+<p>Ref: ${sheet!.letterRef || `WS/${sheet!.month}/${sheet!.clientId}`}</p>
 <p>${sites}</p>
 ${
   kind === 'pdf'
@@ -1018,7 +1073,7 @@ ${
   return ok({
     b64: Buffer.from(html, 'utf8').toString('base64'),
     type: 'text/html; charset=utf-8',
-    filename: `${kind === 'letter' ? 'Covering letter' : 'Wages sheet'} ${sheet.clientName} ${sheet.monthLabel}.html`,
+    filename: `${kind === 'letter' ? 'Covering letter' : 'Wages sheet'} ${sheet!.clientName} ${sheet!.monthLabel}.html`,
   })
 }
 
@@ -1026,25 +1081,26 @@ async function opStmtSend(user: WageUser, body: WageBody) {
   const sheetId = String(body.sheetId || '')
   const sheets = await getSheets()
   const sheet = sheets.find((s) => s.id === sheetId)
-  if (!sheet) return fail('Sheet not found.')
-  if (!sheet.letterEmail) return fail('Save the client mail address first.')
-  const siblings = sheets.filter((s) => s.clientId === sheet.clientId && s.month === sheet.month)
+  const denied = assertSheetAccess(user, sheet, body)
+  if (denied) return denied
+  if (!sheet!.letterEmail) return fail('Save the client mail address first.')
+  const siblings = sheets.filter((s) => s.clientId === sheet!.clientId && s.month === sheet!.month)
   const release = String(body.release || '')
-  const ref = sheet.letterRef || `WS/${sheet.month}/${sheet.clientId}`
+  const ref = sheet!.letterRef || `WS/${sheet!.month}/${sheet!.clientId}`
   const apiKey = process.env.RESEND_API_KEY?.trim()
   if (!apiKey) return fail('Email is not configured.')
 
   const siteLines = siblings.map((s) => `• ${s.unitName}: ${s.count} employees`).join('\n')
-  const text = `Dear Sir/Madam,\n\nPlease find the wages for ${sheet.clientName} for ${sheet.monthLabel || monthLabel(sheet.month)}.\n\n${siteLines}\n\nRef: ${ref}\n${release ? `Released on: ${release}\n` : ''}\n— Agile Security Force`
+  const text = `Dear Sir/Madam,\n\nPlease find the wages for ${sheet!.clientName} for ${sheet!.monthLabel || monthLabel(sheet!.month)}.\n\n${siteLines}\n\nRef: ${ref}\n${release ? `Released on: ${release}\n` : ''}\n— Agile Security Force`
   try {
     const resend = new Resend(apiKey)
     const r = await sendSuiteEmail(resend, {
       from: pinMailFrom(),
-      to: sheet.letterEmail,
+      to: sheet!.letterEmail,
       cc: [PAYROLL_MAIL, DIRECTOR_MAIL].filter(Boolean),
-      subject: `Wages — ${sheet.clientName} — ${sheet.monthLabel || monthLabel(sheet.month)}`,
+      subject: `Wages — ${sheet!.clientName} — ${sheet!.monthLabel || monthLabel(sheet!.month)}`,
       text,
-      html: `<p>Dear Sir/Madam,</p><p>Please find the wages for <b>${sheet.clientName}</b> for <b>${sheet.monthLabel}</b>.</p><pre>${siteLines}</pre><p>Ref: ${ref}</p>`,
+      html: `<p>Dear Sir/Madam,</p><p>Please find the wages for <b>${sheet!.clientName}</b> for <b>${sheet!.monthLabel}</b>.</p><pre>${siteLines}</pre><p>Ref: ${ref}</p>`,
     })
     if (r.error) return fail(String((r.error as { message?: string }).message || 'Could not send.'))
   } catch (e) {
@@ -1054,7 +1110,7 @@ async function opStmtSend(user: WageUser, body: WageBody) {
   const now = new Date().toISOString()
   for (const s of siblings) {
     s.letterSentAt = now
-    s.letterSentTo = sheet.letterEmail
+    s.letterSentTo = sheet!.letterEmail
     s.letterBy = String(user.name || user.email || 'user')
     s.letterAuto = false
     s.letterError = ''
@@ -1062,7 +1118,7 @@ async function opStmtSend(user: WageUser, body: WageBody) {
     if (release) s.letterRelease = release
   }
   await saveSheets(sheets)
-  return ok({ sentAt: now, to: sheet.letterEmail, ref })
+  return ok({ sentAt: now, to: sheet!.letterEmail, ref })
 }
 
 /** Main entry used by guards data action=wage */
@@ -1081,7 +1137,7 @@ export async function handleWageAction(op: string, body: WageBody, user: WageUse
       case 'upload':
         return await opUpload(user, body)
       case 'uploadPart':
-        return await opUploadPart(body)
+        return await opUploadPart(user, body)
       case 'remove':
         return await opRemove(user, body)
       case 'makeKey':
@@ -1089,23 +1145,23 @@ export async function handleWageAction(op: string, body: WageBody, user: WageUse
       case 'sendQr':
         return await opSendQr(user, body)
       case 'link':
-        return await opLink(body)
+        return await opLink(user, body)
       case 'slipHtml':
-        return await opSlipHtml(body)
+        return await opSlipHtml(user, body)
       case 'send':
-        return await opSend(body)
+        return await opSend(user, body)
       case 'health':
-        return await opHealth(body)
+        return await opHealth(user, body)
       case 'healthReset':
-        return await opHealthReset(body)
+        return await opHealthReset(user, body)
       case 'dlReport':
-        return await opDlReport(body)
+        return await opDlReport(user, body)
       case 'readyCheck':
-        return await opReadyCheck(body)
+        return await opReadyCheck(user, body)
       case 'stmtSave':
-        return await opStmtSave(body)
+        return await opStmtSave(user, body)
       case 'stmtDoc':
-        return await opStmtDoc(body)
+        return await opStmtDoc(user, body)
       case 'stmtSend':
         return await opStmtSend(user, body)
       default:

@@ -14,6 +14,6 @@ Handlers: `api/recruitment/outsourcing-apply.ts` (mywage + pages), `api/payroll/
 
 ## Do not promote to production until
 
-1. Redis wage sheet key is confirmed (`guards:wage:__key` / discovery in `wage-store.ts`).
+1. Redis wage sheet key is confirmed — set `GUARDS_WAGE_SHEETS_KEY` (or rely on candidates / remember key). Public path never runs Redis `KEYS`; opt-in scan needs `GUARDS_WAGE_ALLOW_KEY_SCAN=1`.
 2. EOI job-token / takeover submit store is recovered (POST currently returns closed-link).
 3. ICC Redis store is recovered (`action:'icc'` load is an empty shell).
