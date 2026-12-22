@@ -332,8 +332,11 @@ async function opSheet(user: WageUser, body: WageBody) {
   } catch {
     /* optional */
   }
+  // Only links for Emp Ids on this sheet (never org-wide phone book).
   const links = await getLinks()
+  const sheetEmpIds = new Set(sheet.rows.map((r) => r.empId).filter(Boolean))
   const people = Object.entries(links)
+    .filter(([id]) => sheetEmpIds.has(id))
     .slice(0, 500)
     .map(([id, l]) => ({
       id,
@@ -830,18 +833,13 @@ async function opHealthReset(user: WageUser, body: WageBody) {
 }
 
 async function opDlReport(user: WageUser, body: WageBody) {
+  // Org-wide fail mobiles / Emp Id misses are management-only.
+  const denied = requireManagement(user)
+  if (denied) return denied
   const month = String(body.month || selfMonth()).slice(0, 7)
-  const branchId = scopeBranch(user, body)
-  let sheets = (await getSheets()).filter((s) => s.month === month)
-  if (!user.isManagement) {
-    if (!branchId) return fail('Branch not set. Sign in again.')
-    sheets = sheets.filter((s) => !s.branchId || s.branchId === branchId)
-  }
+  const sheets = (await getSheets()).filter((s) => s.month === month)
   const fails = await getFails()
-  const monthFails = fails.filter((f) => {
-    // Prefer fails that relate to this month's downloads when timestamp is recent enough; keep all emp/pin misses
-    return true
-  })
+  const monthFails = fails
 
   const units = sheets.map((s) => {
     const have = s.rows

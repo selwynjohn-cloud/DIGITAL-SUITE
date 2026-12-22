@@ -78,8 +78,10 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     if (!['clients', 'pin', 'verify', 'emp'].includes(op)) {
       return res.status(200).json({ ok: false, error: 'Unknown request.' })
     }
+    const fwd = String(req.headers['x-forwarded-for'] || '').split(',')[0].trim()
+    const ip = fwd || String(req.socket?.remoteAddress || '').trim() || 'unknown'
     try {
-      const result = await handleWageSelf(op, body)
+      const result = await handleWageSelf(op, { ...body, _ip: ip })
       return res.status(200).json(result)
     } catch (e) {
       return res.status(200).json({

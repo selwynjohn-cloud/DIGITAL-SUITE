@@ -385,17 +385,33 @@ export async function appendFail(fail: WageFail): Promise<void> {
   await saveFails(list)
 }
 
-/** Count fails for an Emp Id (or mobile) on the IST calendar day. */
-export async function countFailsToday(opts: { empId?: string; mobile?: string; how?: string }): Promise<number> {
-  const today = new Date(Date.now() + 330 * 60_000).toISOString().slice(0, 10)
-  const fails = await getFails()
-  return fails.filter((f) => {
-    if (String(f.at || '').slice(0, 10) !== today) return false
-    if (opts.empId && f.empId !== opts.empId) return false
-    if (opts.mobile && phone10(f.mobile || '') !== phone10(opts.mobile)) return false
-    if (opts.how && f.how !== opts.how) return false
-    return Boolean(opts.empId || opts.mobile)
-  }).length
+/**
+ * Atomic attempt counter (Redis INCR + EXPIRE). Survives IST/UTC day boundaries
+ * and concurrent POSTs — used for Emp+bank, PIN probes, and public clients list.
+ */
+export async function bumpAttempt(
+  kind: string,
+  id: string,
+  max: number,
+  windowSec = 86_400,
+): Promise<{ count: number; limited: boolean }> {
+  const key = `guards:wage:attempt:${kind}:${String(id || '').toLowerCase()}`
+  if (!storageOk() || !id) {
+    const g = globalThis as unknown as { __wageAttempts?: Map<string, { n: number; exp: number }> }
+    if (!g.__wageAttempts) g.__wageAttempts = new Map()
+    const now = Date.now()
+    const cur = g.__wageAttempts.get(key)
+    if (!cur || cur.exp < now) {
+      g.__wageAttempts.set(key, { n: 1, exp: now + windowSec * 1000 })
+      return { count: 1, limited: 1 > max }
+    }
+    cur.n += 1
+    return { count: cur.n, limited: cur.n > max }
+  }
+  const incr = await redisCommand(['INCR', key])
+  const count = Number(incr?.result || 0)
+  if (count === 1) await redisCommand(['EXPIRE', key, windowSec])
+  return { count, limited: count > max }
 }
 
 /** At most one payroll fail-mail per key per window (seconds). */
@@ -403,6 +419,18 @@ export async function claimFailMailSlot(key: string, windowSec = 1800): Promise<
   if (!storageOk() || !key) return false
   const res = await redisCommand(['SET', `guards:wage:failmail:${key}`, '1', 'NX', 'EX', windowSec])
   return res?.result === 'OK'
+}
+
+/** Cached public client list for my-wage-slip (avoids full sheet parse every hit). */
+export async function getCachedClientList(
+  month: string,
+): Promise<{ n: string; b: string }[] | null> {
+  const raw = await getRaw(`guards:wage:clientlist:${month}`)
+  return Array.isArray(raw) ? (raw as { n: string; b: string }[]) : null
+}
+
+export async function setCachedClientList(month: string, list: { n: string; b: string }[]): Promise<void> {
+  await setRaw(`guards:wage:clientlist:${month}`, list, 300)
 }
 
 export async function getPins(): Promise<Record<string, WagePin>> {

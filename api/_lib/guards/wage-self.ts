@@ -22,9 +22,10 @@ import {
   PAYROLL_MAIL,
   SELF_URL,
   appendFail,
+  bumpAttempt,
   claimFailMailSlot,
-  countFailsToday,
   escapeHtml,
+  getCachedClientList,
   getLinks,
   getPins,
   getSheets,
@@ -32,6 +33,7 @@ import {
   phone10,
   savePins,
   saveSheets,
+  setCachedClientList,
   selfMonth,
   wageSlipHtml,
   type WageFail,
@@ -182,8 +184,26 @@ ${hits
 </body></html>`
 }
 
-async function clientsOp() {
+async function clientsOp(body: WageSelfBody = {}) {
+  const ip = String(body._ip || 'unknown')
+  const ipLimit = await bumpAttempt('clients-ip', ip, 60, 3600)
+  if (ipLimit.limited) {
+    return { ok: false, error: 'Too many requests. Please wait a minute and try again.' }
+  }
+
   const month = selfMonth()
+  const cached = await getCachedClientList(month)
+  if (cached) {
+    return {
+      ok: true,
+      month,
+      monthLabel: monthLabel(month),
+      selfUrl: SELF_URL,
+      list: cached,
+      clients: cached,
+    }
+  }
+
   const sheets = (await getSheets()).filter((s) => s.month === month)
   const branches = await getBranches(true).catch(() => [] as { id: string; name: string }[])
   const seen = new Map<string, { n: string; b: string }>()
@@ -198,6 +218,7 @@ async function clientsOp() {
     if (!seen.has(key)) seen.set(key, { n, b })
   }
   const list = [...seen.values()].sort((a, b) => a.n.localeCompare(b.n))
+  await setCachedClientList(month, list)
   return {
     ok: true,
     month,
@@ -215,6 +236,14 @@ async function pinOp(body: WageSelfBody) {
     return { ok: false, error: 'Enter a valid 10-digit mobile number.' }
   }
 
+  const ip = String(body._ip || 'unknown')
+  // Rate-limit every probe (hits and misses) so membership cannot be bulk-tested.
+  const mobileLimit = await bumpAttempt('pin-mobile', mobile, 8, 3600)
+  const ipLimit = await bumpAttempt('pin-ip', ip, 30, 3600)
+  if (mobileLimit.limited || ipLimit.limited) {
+    return { ok: false, error: 'Too many PIN requests. Please wait and try again, or use Emp Id + bank digits.' }
+  }
+
   if (await pinRecentlySent(mobile, WAGE_PIN_APP)) {
     return { ok: false, error: 'PIN already sent. Wait about 90 seconds, then try again.' }
   }
@@ -224,18 +253,20 @@ async function pinOp(body: WageSelfBody) {
 
   const hits = await findSelfRowsByMobile(mobile)
   if (!hits.length) {
-    await logFail(
-      {
-        at: new Date().toISOString(),
-        how: 'pin',
-        mobile,
-        site: String(body.site || body.client || ''),
-        reason: 'Mobile number not on any Wage Slip for last month',
-      },
-      `Wage Slip download failed — mobile ${mobile}`,
-      `pin:${mobile}`,
-    )
-    // Same shape whether or not the number is on a sheet (avoid enumeration via timing alone is hard; keep message).
+    // Throttled fail log only — do not disclose membership beyond the generic UX message.
+    if (mobileLimit.count <= 2) {
+      await logFail(
+        {
+          at: new Date().toISOString(),
+          how: 'pin',
+          mobile,
+          site: String(body.site || body.client || ''),
+          reason: 'Mobile number not on any Wage Slip for last month',
+        },
+        `Wage Slip download failed — mobile ${mobile}`,
+        `pin:${mobile}`,
+      )
+    }
     return {
       ok: false,
       error: 'This mobile number is not on last month’s Wage Slip. Try Emp Id + bank digits, or ask Payroll.',
@@ -373,8 +404,10 @@ async function empOp(body: WageSelfBody) {
     return { ok: false, error: 'Enter Emp Id and the last 4 digits of the bank account.' }
   }
 
-  const tries = await countFailsToday({ empId, how: 'emp' })
-  if (tries >= EMP_MAX_TRIES) {
+  const empLimit = await bumpAttempt('emp', empId, EMP_MAX_TRIES, 86_400)
+  const ip = String(body._ip || 'unknown')
+  const ipLimit = await bumpAttempt('emp-ip', ip, 40, 86_400)
+  if (empLimit.limited || ipLimit.limited) {
     return { ok: false, error: 'Too many attempts for this Emp Id today. Try again tomorrow or ask Payroll.' }
   }
 
@@ -418,7 +451,7 @@ export async function handleWageSelf(op: string, body: WageSelfBody = {}) {
   const action = String(op || body.op || '').trim()
   switch (action) {
     case 'clients':
-      return clientsOp()
+      return clientsOp(body)
     case 'pin':
       return pinOp(body)
     case 'verify':
