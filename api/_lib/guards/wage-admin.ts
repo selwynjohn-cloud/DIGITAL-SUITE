@@ -78,11 +78,17 @@ function assertSheetAccess(
   if (!sheet) return fail('Not found.')
   if (user.isManagement) return null
   const branchId = scopeBranch(user, body)
-  if (branchId && sheet.branchId && sheet.branchId !== branchId) {
+  if (!branchId) return fail('Branch not set. Sign in again.')
+  // Fail closed: sheets with no branchId are management-only.
+  if (!sheet.branchId || sheet.branchId !== branchId) {
     return fail('This Wage Slip is for another branch.')
   }
-  if (!branchId) return fail('Branch not set. Sign in again.')
   return null
+}
+
+/** HOD may only see sheets that belong to their branch (empty branchId excluded). */
+function sheetInHodScope(sheet: { branchId?: string }, branchId: string) {
+  return Boolean(branchId && sheet.branchId && sheet.branchId === branchId)
 }
 
 function sheetSummary(s: WageSheet) {
@@ -319,10 +325,8 @@ async function opSheet(user: WageUser, body: WageBody) {
   const sheets = await getSheets()
   const sheet = sheets.find((s) => s.id === sheetId)
   if (!sheet) return fail('Wage Slip not found.')
-  const branchId = scopeBranch(user, body)
-  if (branchId && sheet.branchId && sheet.branchId !== branchId && !user.isManagement) {
-    return fail('This Wage Slip is for another branch.')
-  }
+  const deniedSheet = assertSheetAccess(user, sheet, body)
+  if (deniedSheet) return deniedSheet
   const siblings = sheets.filter((s) => s.clientId === sheet.clientId && s.month === sheet.month)
   let suggestion = ''
   try {
@@ -365,7 +369,7 @@ async function opDash(user: WageUser, body: WageBody) {
 
   const branchBlocks = branchIds.map((bid) => {
     const bClients = clients.filter((c) => c.branchId === bid && c.active !== false)
-    const bSheets = sheets.filter((s) => s.branchId === bid || (!s.branchId && !branchFilter))
+    const bSheets = sheets.filter((s) => s.branchId === bid)
     const byClient = new Map<string, typeof bSheets>()
     for (const s of bSheets) {
       const list = byClient.get(s.clientId) || []
@@ -447,25 +451,47 @@ async function opUploadPart(user: WageUser, body: WageBody) {
 }
 
 async function opUpload(user: WageUser, body: WageBody) {
+  const isPayroll = Boolean(body.payroll)
+  if (isPayroll) {
+    const denied = requireManagement(user)
+    if (denied) return denied
+  }
+
   const clientId = String(body.clientId || '')
   const fileName = String(body.fileName || 'wage.xlsx')
   const monthHint = String(body.month || '')
   const branchId = scopeBranch(user, body)
-  if (!clientId && !body.payroll) {
-    /* payroll upload may omit client — try to keep going with empty and unit name */
+
+  if (!user.isManagement) {
+    if (!branchId) return fail('Branch not set. Sign in again.')
+    if (!clientId) return fail('Select the client before uploading.')
   }
+
   let clientName = String(body.clientName || '')
   let resolvedBranch = branchId
   try {
-    const clients = await getClients(branchId || undefined, { skipRepair: true })
-    const c = clients.find((x) => x.id === clientId)
+    const clients = await getClients(user.isManagement ? undefined : branchId || undefined, {
+      skipRepair: true,
+    })
+    const c = clientId ? clients.find((x) => x.id === clientId) : undefined
+    if (clientId && !c && !user.isManagement) {
+      return fail('Client not found in your branch.')
+    }
     if (c) {
+      if (!user.isManagement && c.branchId && c.branchId !== branchId) {
+        return fail('Client not found in your branch.')
+      }
       clientName = c.name
       resolvedBranch = c.branchId || resolvedBranch
     }
   } catch {
-    /* optional */
+    if (!user.isManagement) return fail('Could not verify client for this branch.')
   }
+
+  if (!user.isManagement && !resolvedBranch) {
+    return fail('Branch not set. Sign in again.')
+  }
+
   const links = await getLinks()
   const parsed = await parseWageUpload({
     b64: body.b64 ? String(body.b64) : undefined,
@@ -480,18 +506,25 @@ async function opUpload(user: WageUser, body: WageBody) {
     links,
   })
   if ('error' in parsed) return fail(parsed.error)
+  if (!parsed.sheet.branchId && resolvedBranch) parsed.sheet.branchId = resolvedBranch
+  if (!user.isManagement && !parsed.sheet.branchId) {
+    return fail('Wage Slip must be saved under your branch.')
+  }
 
   const sheets = await getSheets()
   const idx = sheets.findIndex(
     (s) =>
       s.clientId === parsed.sheet.clientId &&
       s.unitName === parsed.sheet.unitName &&
-      s.month === parsed.sheet.month,
+      s.month === parsed.sheet.month &&
+      (user.isManagement || s.branchId === parsed.sheet.branchId),
   )
   let replaced = false
   if (idx >= 0) {
-    // Keep send/download state when same empId reappears
     const prev = sheets[idx]
+    const denied = assertSheetAccess(user, prev, body)
+    if (denied) return denied
+    // Keep send/download state when same empId reappears
     const prevByEmp = new Map(prev.rows.map((r) => [r.empId, r]))
     parsed.sheet.rows = parsed.sheet.rows.map((r) => {
       const old = prevByEmp.get(r.empId)
@@ -529,10 +562,8 @@ async function opRemove(user: WageUser, body: WageBody) {
   const sheet = sheets.find((s) => s.id === sheetId)
   if (!sheet) return fail('Not found.')
   if (sheet.rows.some((r) => r.sentAt)) return fail('Cannot remove after a wage slip was sent.')
-  const branchId = scopeBranch(user, body)
-  if (branchId && sheet.branchId && sheet.branchId !== branchId && !user.isManagement) {
-    return fail('Not allowed.')
-  }
+  const denied = assertSheetAccess(user, sheet, body)
+  if (denied) return denied
   await saveSheets(sheets.filter((s) => s.id !== sheetId))
   return ok({})
 }
@@ -743,11 +774,11 @@ async function opHealth(user: WageUser, body: WageBody) {
   let monthSheets = sheets.filter((s) => s.month === month)
   if (!user.isManagement) {
     if (!branchId) return fail('Branch not set. Sign in again.')
-    monthSheets = monthSheets.filter((s) => !s.branchId || s.branchId === branchId)
+    monthSheets = monthSheets.filter((s) => sheetInHodScope(s, branchId))
   }
   const byMonth: Record<string, number> = {}
   for (const s of sheets) {
-    if (!user.isManagement && branchId && s.branchId && s.branchId !== branchId) continue
+    if (!user.isManagement && (!branchId || !sheetInHodScope(s, branchId))) continue
     byMonth[s.month] = (byMonth[s.month] || 0) + 1
   }
 
@@ -936,7 +967,7 @@ async function opReadyCheck(user: WageUser, body: WageBody) {
   let sheets = (await getSheets()).filter((s) => s.month === month)
   if (!user.isManagement) {
     if (!branchId) return fail('Branch not set. Sign in again.')
-    sheets = sheets.filter((s) => !s.branchId || s.branchId === branchId)
+    sheets = sheets.filter((s) => sheetInHodScope(s, branchId))
   }
   const cannot: {
     empId: string

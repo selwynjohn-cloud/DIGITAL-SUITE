@@ -328,6 +328,11 @@ async function verifyOp(body: WageSelfBody) {
   if (mobile.length !== 10 || pin.length !== 6) {
     return { ok: false, error: 'Enter the 10-digit mobile and the 6-digit PIN.' }
   }
+  // Atomic lockout — do not rely on non-atomic pins-blob attempts.
+  const verifyLimit = await bumpAttempt('verify', mobile, PIN_VERIFY_MAX, 900)
+  if (verifyLimit.limited) {
+    return { ok: false, error: 'Too many wrong PINs. Request a new PIN.' }
+  }
   const pins = await getPins()
   const rec = pins[mobile]
   if (!rec || Number(rec.expiresAt) < Date.now()) {
@@ -343,15 +348,7 @@ async function verifyOp(body: WageSelfBody) {
     )
     return { ok: false, error: 'PIN is wrong or expired. Request a new PIN.' }
   }
-  if ((rec.attempts || 0) >= PIN_VERIFY_MAX) {
-    delete pins[mobile]
-    await savePins(pins)
-    return { ok: false, error: 'Too many wrong PINs. Request a new PIN.' }
-  }
   if (rec.pin !== pin) {
-    rec.attempts = (rec.attempts || 0) + 1
-    pins[mobile] = rec
-    await savePins(pins)
     await logFail(
       {
         at: new Date().toISOString(),
@@ -362,7 +359,7 @@ async function verifyOp(body: WageSelfBody) {
       `Wage Slip download failed — PIN · ${mobile}`,
       `verify:${mobile}`,
     )
-    if (rec.attempts >= PIN_VERIFY_MAX) {
+    if (verifyLimit.count >= PIN_VERIFY_MAX) {
       delete pins[mobile]
       await savePins(pins)
       return { ok: false, error: 'Too many wrong PINs. Request a new PIN.' }
