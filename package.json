@@ -17,6 +17,7 @@
     "check:guards-assign": "node scripts/check-guards-bangalore-assign.mjs",
     "check:guards-case": "node scripts/check-guards-case-actions.mjs",
     "check:guards-dashboard": "node scripts/check-guards-dashboard-order.mjs",
+    "check:wage-slip": "node scripts/check-wage-slip-recovery.mjs",
     "check:night-visit": "node scripts/check-mis-night-visit.mjs",
     "check:late-duty": "node scripts/check-mis-late-duty.mjs",
     "check:client-books": "node scripts/check-client-book-freeze.mjs",

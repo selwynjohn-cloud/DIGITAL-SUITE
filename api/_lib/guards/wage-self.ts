@@ -179,12 +179,15 @@ async function clientsOp() {
     const key = `${n.toLowerCase()}|${b.toLowerCase()}`
     if (!seen.has(key)) seen.set(key, { n, b })
   }
+  const list = [...seen.values()].sort((a, b) => a.n.localeCompare(b.n))
   return {
     ok: true,
     month,
     monthLabel: monthLabel(month),
     selfUrl: SELF_URL,
-    clients: [...seen.values()].sort((a, b) => a.n.localeCompare(b.n)),
+    // Live my-wage-slip page reads `list` ({n,b}); keep `clients` alias for older callers.
+    list,
+    clients: list,
   }
 }
 
@@ -360,6 +363,6 @@ export async function handleWageSelf(op: string, body: WageSelfBody = {}) {
     case 'emp':
       return empOp(body)
     default:
-      return { ok: false, error: `Unknown mywage op: ${action || '(empty)'}` }
+      return { ok: false, error: 'Unknown request.' }
   }
 }

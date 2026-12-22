@@ -1048,5 +1048,49 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     })
   }
 
+  if (action === 'wage') {
+    const { handleWageAction } = await import('../_lib/guards/wage-admin.js')
+    const result = await handleWageAction(String(body.op ?? ''), body, {
+      isManagement: user.role === 'management',
+      branchId: user.branchId,
+      email: session.email,
+      name: user.name,
+    })
+    if (result && typeof result === 'object' && 'ok' in result && (result as { ok?: boolean }).ok === false) {
+      return res.status(400).json(result)
+    }
+    return res.status(200).json(result)
+  }
+
+  if (action === 'icc') {
+    // ICC UI recovered with Guards app; Redis-backed ICC store not yet in git.
+    // Read-only empty shell so the tab opens; mutations refuse until store is recovered.
+    const op = String(body.op ?? 'load').trim()
+    if (op === 'load') {
+      return res.status(200).json({
+        ok: true,
+        storageOk: false,
+        committee: [],
+        complaints: [],
+        returns: [],
+        docs: [],
+        canEditCommittee: false,
+        canEditReturns: false,
+        complaintUrl: 'https://www.agilegroup-digital.co.in/icc',
+        qrUrl: 'https://www.agilegroup-digital.co.in/api/qr?url=' + encodeURIComponent('https://www.agilegroup-digital.co.in/icc'),
+        statusUrl: 'https://www.agilegroup-digital.co.in/icc?enquiry=1',
+        statusQrUrl:
+          'https://www.agilegroup-digital.co.in/api/qr?url=' +
+          encodeURIComponent('https://www.agilegroup-digital.co.in/icc?enquiry=1'),
+        trainingUrl: 'https://youtu.be/eMS6fXmV0Pg',
+        note: 'ICC backend source not yet recovered — live data will return when Redis store is wired.',
+      })
+    }
+    return res.status(400).json({
+      ok: false,
+      error: 'ICC save is not available in this build yet. Do not promote until ICC Redis store is recovered.',
+    })
+  }
+
   return res.status(400).json({ error: 'Unknown action' })
 }
