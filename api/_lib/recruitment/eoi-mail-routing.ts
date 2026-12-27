@@ -57,7 +57,21 @@ export const SJ_DIV_ROLES: Record<SjDivision, string[]> = {
     'Plumber',
     'Any Suitable Role',
   ],
-  outsourcing: ['Driver', 'Lab Technician', 'Receptionist', 'Staff Nurse', 'Any Suitable Role'],
+  outsourcing: [
+    'Assistant Steward',
+    'Audio Speech Therapist',
+    'C-Arm Technician',
+    'Cardiographic Technician',
+    'Driver',
+    'Junior Pharmacist',
+    'Lab Technician',
+    'Perfusionist',
+    'Phlebotomist',
+    'Receptionist',
+    'Staff Nurse',
+    'X-Ray Technician',
+    'Any Suitable Role',
+  ],
   opsadmin: [
     'Accounts Executive',
     'Admin Executive',
@@ -146,7 +160,13 @@ export function resolveSjDivision(opts: { division?: unknown; role?: unknown }):
   if (/admin|accounts|office assistant|data entry|computer operator|sales|operations manager|regional manager|general manager|\bvp\b|\bavp\b/.test(role)) {
     return 'opsadmin'
   }
-  if (/driver|lab|nurse|receptionist|outsource/.test(role)) return 'outsourcing'
+  if (
+    /driver|lab|nurse|receptionist|outsource|x-ray|phlebotom|c-arm|perfusion|cardiograph|pharmacist|steward|speech therapist/.test(
+      role,
+    )
+  ) {
+    return 'outsourcing'
+  }
   return 'security'
 }
 

@@ -305,7 +305,11 @@ export const ROLE_OPTIONS = [
   'Area Manager',
   'Area Sales Manager (ASM)',
   'Armed Guard / PSO',
+  'Assistant Steward',
   'Assistant Vice President (AVP)',
+  'Audio Speech Therapist',
+  'C-Arm Technician',
+  'Cardiographic Technician',
   'Carpenter',
   'CCTV - Engineers',
   'CCTV Operator',
@@ -326,6 +330,7 @@ export const ROLE_OPTIONS = [
   'Housekeeping Staff',
   'Housekeeping Supervisor',
   'HVAC Technician',
+  'Junior Pharmacist',
   'Lab Technician',
   'Lady Security Guard',
   'Lift Operator',
@@ -334,8 +339,10 @@ export const ROLE_OPTIONS = [
   'Operations Manager (OM)',
   'Painter',
   'Pantry Boy',
+  'Perfusionist',
   'Personal Security Officer (PSO)',
   'Pest Control Technician',
+  'Phlebotomist',
   'Plumber',
   'Receptionist',
   'Regional Manager (RM)',
@@ -346,6 +353,7 @@ export const ROLE_OPTIONS = [
   'Staff Nurse',
   'STF',
   'Vice President (VP)',
+  'X-Ray Technician',
 ]
 
 export const EXPERIENCE_OPTIONS = ['Fresher', '1–3 years', '3–5 years', '5+ years']
