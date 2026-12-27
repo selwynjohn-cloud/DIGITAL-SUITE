@@ -36,6 +36,7 @@ export async function verifySessionToken(token: string): Promise<SessionPayload 
     const appId = payload.appId as string
     const branchId = typeof payload.branchId === 'string' ? payload.branchId.trim() : undefined
     if (!email || !role || !appId) return null
+    if (isLeftCompanyEmail(email)) return null
     return { email, role, appId, branchId: branchId || undefined }
   } catch {
     return null
@@ -62,6 +63,34 @@ const SUITE_MASTER_PIN_EMAILS = [
 
 /** Never send any email to these addresses (MD inbox stays clear). */
 const NEVER_EMAIL_RECIPIENTS = ['md@agilegroup.co.in']
+
+/**
+ * People / mailboxes that left the company.
+ * Prabhakar used it@. app@ must not open any Command Centre app.
+ */
+export const LEFT_COMPANY_EMAILS = ['it@agilegroup.co.in', 'app@agilegroup.co.in'] as const
+
+export const LEFT_COMPANY_LOGIN_ERROR =
+  'This email is no longer authorised. Use your current Agile work email.'
+
+/** Sai may open Staff / HOD and Management. He is not Master PIN. */
+const SUITE_PORTAL_ADMIN_EMAILS = ['sai@agilegroup.co.in']
+
+export function isLeftCompanyEmail(email: string) {
+  return (LEFT_COMPANY_EMAILS as readonly string[]).includes(normaliseEmail(email))
+}
+
+export function loginEmailBlockError(email: string): string | null {
+  if (isLeftCompanyEmail(email)) return LEFT_COMPANY_LOGIN_ERROR
+  return null
+}
+
+export function isSuiteAdminEmail(email: string) {
+  const em = normaliseEmail(email)
+  if (!em || isLeftCompanyEmail(em)) return false
+  if (isSuperAdminEmail(em)) return true
+  return (SUITE_PORTAL_ADMIN_EMAILS as readonly string[]).includes(em)
+}
 
 /** Director emails — Master PIN works without @agilegroup.co.in domain check */
 export function getSuperAdminEmails() {
@@ -91,10 +120,11 @@ export function isNoMailRecipientEmail(email: string) {
 
 /** Remove addresses that must never receive outbound mail (e.g. MD). */
 export function withoutNoMailRecipients(emails: string[]) {
-  return emails.filter((e) => e.includes('@') && !isNoMailRecipientEmail(e))
+  return emails.filter((e) => e.includes('@') && !isNoMailRecipientEmail(e) && !isLeftCompanyEmail(e))
 }
 
 export function canLoginWithEmail(email: string) {
+  if (isLeftCompanyEmail(email)) return false
   return isValidAgileEmail(email) || isSuperAdminEmail(email)
 }
 
