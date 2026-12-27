@@ -100,6 +100,7 @@ mustInclude('api/_lib/recruitment/eoi-mail-routing.ts', 'Junior Pharmacist', 'Ou
 mustInclude('api/_lib/recruitment/eoi-mail-routing.ts', 'Assistant Steward', 'Outsourcing Assistant Steward role')
 mustInclude('api/_lib/recruitment/eoi-mail-routing.ts', 'Audio Speech Therapist', 'Outsourcing Audio Speech Therapist role')
 mustInclude('api/securityjob/site.ts', 'Deployed only at HDFC Bank', 'live Facility Attendant HDFC note')
+mustInclude('api/_lib/securityjob/store.ts', 'X-Ray Technician', 'admin role list includes X-Ray Technician')
 mustInclude('api/_lib/securityjob/store.ts', 'sj:anthems', 'anthem store')
 mustInclude('api/_lib/securityjob/store.ts', 'sj:academy-videos', 'academy video store')
 mustInclude('api/_lib/securityjob/store.ts', 'song-tamil.mp3', 'Tamil anthem default')
