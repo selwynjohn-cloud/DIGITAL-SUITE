@@ -3,6 +3,7 @@ import {
   createSessionToken,
   canLoginWithEmail,
   isSuperAdminEmail,
+  loginEmailBlockError,
   normaliseEmail,
   type AuthRole,
 } from '../_lib/auth.js'
@@ -36,6 +37,10 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
     const appTitle = String(body.appTitle ?? appId ?? 'Agile App').trim()
 
+    const blocked = loginEmailBlockError(email)
+    if (blocked) {
+      return res.status(403).json({ error: blocked })
+    }
     if (!email || !canLoginWithEmail(email)) {
       return res.status(400).json({ error: 'Use your @agilegroup.co.in work email.' })
     }
