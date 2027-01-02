@@ -337,6 +337,7 @@ export const ROLE_OPTIONS = [
   'Multi-Skill Technician',
   'Office Assistant',
   'Operations Manager (OM)',
+  'Others',
   'Painter',
   'Pantry Boy',
   'Perfusionist',

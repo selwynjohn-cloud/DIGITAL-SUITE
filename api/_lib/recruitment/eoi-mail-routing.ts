@@ -70,6 +70,7 @@ export const SJ_DIV_ROLES: Record<SjDivision, string[]> = {
     'Receptionist',
     'Staff Nurse',
     'X-Ray Technician',
+    'Others',
     'Any Suitable Role',
   ],
   opsadmin: [
