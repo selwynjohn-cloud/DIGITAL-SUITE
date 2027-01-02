@@ -1,5 +1,5 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node'
-import { normaliseEmail, canLoginWithEmail, type AuthRole } from '../_lib/auth.js'
+import { normaliseEmail, canLoginWithEmail, loginEmailBlockError, type AuthRole } from '../_lib/auth.js'
 import { applyTrainingCors, handleTrainingCorsPreflight } from '../_lib/cors.js'
 import { sendPinEmail } from '../_lib/email.js'
 import { hasPinStorage, pinStorageStatus } from '../_lib/pin-store.js'
@@ -49,6 +49,10 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     }
 
     const normalised = normaliseEmail(String(email ?? ''))
+    const blockedSend = loginEmailBlockError(normalised)
+    if (blockedSend) {
+      return res.status(403).json({ error: blockedSend })
+    }
     if (!canLoginWithEmail(normalised)) {
       return res.status(400).json({
         error: `Only @${process.env.ALLOWED_EMAIL_DOMAIN ?? 'agilegroup.co.in'} email addresses are allowed`,
