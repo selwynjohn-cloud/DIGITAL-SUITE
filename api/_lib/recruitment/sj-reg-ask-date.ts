@@ -111,12 +111,22 @@ export function buildSjRegThankYouAskText(opts: {
 export const SJ_OUTSOURCING_THANK_YOU_LINE =
   'Thank you for registering for an outsourcing job in a hospital.'
 
+/** Outsourcing is run out of the Puducherry office. */
+export const SJ_OUTSOURCING_OFFICE = {
+  name: 'Agile Security Force Private Ltd.',
+  address: 'No.98, Guru Nagar, Dhanvantri Nagar, Gorimedu, Puducherry - 605006',
+  phone: '+91 7893752222',
+  mapsUrl: 'https://maps.google.com/maps?q=11.9543139%2C79.7894877&z=17&hl=en',
+} as const
+
 /** Facility / Outsourcing / Ops & Admin — thank-you + documents checklist (no date buttons). */
 export function buildSjNonSecurityThankYouText(opts: {
   name: string
   regCode: string
   /** Override the second line (default: Security Job). */
   thankYouLine?: string
+  /** Office block shown above the clarification line (Outsourcing only). */
+  office?: { name: string; address: string; phone: string; mapsUrl: string }
 }): string {
   const name = String(opts.name || 'Candidate').trim() || 'Candidate'
   const thankYou =
@@ -137,6 +147,16 @@ export function buildSjNonSecurityThankYouText(opts: {
     '• Medical Fitness certificate',
     '',
     'When we call you for interview, bring all original certificates with four photographs.',
+    ...(opts.office
+      ? [
+          '',
+          'Our Office:',
+          opts.office.name,
+          opts.office.address,
+          `Office: ${opts.office.phone}`,
+          `Map: ${opts.office.mapsUrl}`,
+        ]
+      : []),
     '',
     'For any clarification, contact Admin Manager: +91 7092734306',
   ].join('\n')
@@ -148,6 +168,7 @@ export function buildSjOutsourcingBlastText(opts: { name: string; regCode: strin
     buildSjNonSecurityThankYouText({
       ...opts,
       thankYouLine: SJ_OUTSOURCING_THANK_YOU_LINE,
+      office: SJ_OUTSOURCING_OFFICE,
     }),
     '',
     'If you have already joined, Please ignore the message.',
@@ -265,6 +286,7 @@ export async function sendSjRegThankYouByDivision(opts: {
     name,
     regCode,
     thankYouLine: div === 'outsourcing' ? SJ_OUTSOURCING_THANK_YOU_LINE : undefined,
+    office: div === 'outsourcing' ? SJ_OUTSOURCING_OFFICE : undefined,
   })
   const sent = await waSendText(whatsappChatId(mob), text)
   if (!sent?.ok) return { ok: false, error: 'WhatsApp thank-you did not go out.', kind: 'other' }
