@@ -5,6 +5,7 @@
 
 import { misTodayIst } from '../mis/dates.js'
 import { resolveRecruitmentCentre } from '../securityjob/recruitment-centres.js'
+import { isSjEoiThankYou } from './eoi-mail-routing.js'
 import { waSendButtons, waSendText, whatsappChatId, whatsappConfigured } from '../pulse/whatsapp.js'
 import { rememberSjFollowupDates, ymdFollowup } from './sj-followup-dates.js'
 import { sendSjProvisionalJoinOrder } from './sj-join-order.js'
@@ -110,6 +111,29 @@ export function buildSjRegThankYouAskText(opts: {
 
 export const SJ_OUTSOURCING_THANK_YOU_LINE =
   'Thank you for registering for an outsourcing job in a hospital.'
+
+/** Pondicherry / Puducherry location (and Outsourcing EOI) thank-you — no ask-date buttons. */
+export function buildSjPondicherryEoiThankYouText(opts: { name: string; regCode: string }): string {
+  const name = String(opts.name || 'Candidate').trim() || 'Candidate'
+  return [
+    `Namaste ${name},`,
+    'We have received your Expression of Interest (EOI) application.',
+    `Your application number: ${opts.regCode || '—'}`,
+    'Agile Security Force.',
+    '',
+    'Keep the following documents ready. Our Pondicherry Team will contact you.',
+    '1. Education / Technical Certificates',
+    '2. Experience certificate',
+    '3. Aadhaar Card',
+    '4. Police Verification Certificate',
+    '5. Medical Fitness certificate to work in Hospitals',
+    '6. PF UAN copy (if applicable)',
+    '7. Driving skill test certificate from any authorised driving school (Only for Drivers)',
+    '',
+    'The selection will be based on skill test and experience in Hospitals.',
+    'Please keep this application number. This only confirms we received your EOI. It does not confirm selection or joining.',
+  ].join('\n')
+}
 
 /** Facility / Outsourcing / Ops & Admin — thank-you + documents checklist (no date buttons). */
 export function buildSjNonSecurityThankYouText(opts: {
@@ -238,7 +262,8 @@ export async function sendSjRegThankYouAskDate(opts: {
   return { ok: true, sent: true }
 }
 
-/** Security → ask tentative date (buttons). Other divisions → docs thank-you text only. */
+/** Security → ask tentative date (buttons). Other divisions → docs thank-you text only.
+ * Puducherry / Pondicherry locations (any division) and Outsourcing use the Pondicherry EOI text. */
 export async function sendSjRegThankYouByDivision(opts: {
   phone: string
   id?: string
@@ -246,10 +271,24 @@ export async function sendSjRegThankYouByDivision(opts: {
   regCode?: string
   location?: string
   division?: string
-}): Promise<{ ok: boolean; sent?: boolean; error?: string; kind?: 'security' | 'other' }> {
+}): Promise<{ ok: boolean; sent?: boolean; error?: string; kind?: 'security' | 'other' | 'eoi' }> {
   const div = String(opts.division || 'security')
     .trim()
     .toLowerCase()
+  const eoi = isSjEoiThankYou({ location: opts.location, division: div })
+
+  if (eoi) {
+    const mob = sjAskDatePhone(opts.phone)
+    if (mob.length < 10) return { ok: false, error: 'Mobile number missing.', kind: 'eoi' }
+    if (!whatsappConfigured()) return { ok: false, error: 'WhatsApp line is not connected.', kind: 'eoi' }
+    const name = String(opts.name || 'Candidate').trim() || 'Candidate'
+    const regCode = String(opts.regCode || '').trim()
+    const text = buildSjPondicherryEoiThankYouText({ name, regCode })
+    const sent = await waSendText(whatsappChatId(mob), text)
+    if (!sent?.ok) return { ok: false, error: 'WhatsApp thank-you did not go out.', kind: 'eoi' }
+    return { ok: true, sent: true, kind: 'eoi' }
+  }
+
   if (div === 'security' || !div) {
     const r = await sendSjRegThankYouAskDate(opts)
     return { ...r, kind: 'security' }
@@ -264,7 +303,6 @@ export async function sendSjRegThankYouByDivision(opts: {
   const text = buildSjNonSecurityThankYouText({
     name,
     regCode,
-    thankYouLine: div === 'outsourcing' ? SJ_OUTSOURCING_THANK_YOU_LINE : undefined,
   })
   const sent = await waSendText(whatsappChatId(mob), text)
   if (!sent?.ok) return { ok: false, error: 'WhatsApp thank-you did not go out.', kind: 'other' }
