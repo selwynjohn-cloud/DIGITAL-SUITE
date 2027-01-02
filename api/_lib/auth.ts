@@ -36,6 +36,7 @@ export async function verifySessionToken(token: string): Promise<SessionPayload 
     const appId = payload.appId as string
     const branchId = typeof payload.branchId === 'string' ? payload.branchId.trim() : undefined
     if (!email || !role || !appId) return null
+    if (isLeftCompanyEmail(email)) return null
     return { email, role, appId, branchId: branchId || undefined }
   } catch {
     return null
@@ -62,6 +63,49 @@ const SUITE_MASTER_PIN_EMAILS = [
 
 /** Never send any email to these addresses (MD inbox stays clear). */
 const NEVER_EMAIL_RECIPIENTS = ['md@agilegroup.co.in']
+
+/**
+ * Mailboxes that may never sign in or receive suite mail again.
+ * it@ — Prabhakar left 25 Aug 2026. app@ — shared mailbox, denied on every Command Centre app.
+ */
+const LEFT_COMPANY_EMAILS = ['it@agilegroup.co.in', 'app@agilegroup.co.in']
+
+export const LEFT_COMPANY_LOGIN_ERROR =
+  'This mailbox is no longer authorised for the Agile Command Centre. Please sign in with your own @agilegroup.co.in work email.'
+
+export function getLeftCompanyEmails() {
+  const fromEnv = (process.env.LEFT_COMPANY_EMAILS ?? '')
+    .split(',')
+    .map((e) => e.trim().toLowerCase())
+    .filter(Boolean)
+  return Array.from(new Set([...LEFT_COMPANY_EMAILS, ...fromEnv]))
+}
+
+export function isLeftCompanyEmail(email: string) {
+  return getLeftCompanyEmails().includes(normaliseEmail(email))
+}
+
+/** One message for every login door (PIN, OTP, branch password) so the wording never drifts. */
+export function loginEmailBlockError(email: string): string | null {
+  return isLeftCompanyEmail(email) ? LEFT_COMPANY_LOGIN_ERROR : null
+}
+
+/** Staff + Management of every suite app, but not Master PIN. */
+const SUITE_PORTAL_ADMIN_EMAILS = ['sai@agilegroup.co.in']
+
+export function getSuiteAdminEmails() {
+  const fromEnv = (process.env.SUITE_ADMIN_EMAILS ?? '')
+    .split(',')
+    .map((e) => e.trim().toLowerCase())
+    .filter(Boolean)
+  return Array.from(new Set([...SUITE_PORTAL_ADMIN_EMAILS, ...getSuperAdminEmails(), ...fromEnv]))
+}
+
+export function isSuiteAdminEmail(email: string) {
+  const em = normaliseEmail(email)
+  if (isLeftCompanyEmail(em)) return false
+  return getSuiteAdminEmails().includes(em)
+}
 
 /** Director emails — Master PIN works without @agilegroup.co.in domain check */
 export function getSuperAdminEmails() {
@@ -91,10 +135,11 @@ export function isNoMailRecipientEmail(email: string) {
 
 /** Remove addresses that must never receive outbound mail (e.g. MD). */
 export function withoutNoMailRecipients(emails: string[]) {
-  return emails.filter((e) => e.includes('@') && !isNoMailRecipientEmail(e))
+  return emails.filter((e) => e.includes('@') && !isNoMailRecipientEmail(e) && !isLeftCompanyEmail(e))
 }
 
 export function canLoginWithEmail(email: string) {
+  if (isLeftCompanyEmail(email)) return false
   return isValidAgileEmail(email) || isSuperAdminEmail(email)
 }
 
