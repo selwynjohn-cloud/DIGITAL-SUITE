@@ -1,0 +1,215 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>My Wage Slip — Agile</title>
+<meta name="robots" content="noindex">
+<style>
+body{margin:0;background:#0f172a;color:#e2e8f0;font-family:system-ui,-apple-system,Segoe UI,Arial,sans-serif}
+.card{max-width:520px;margin:14px auto;background:#111c3a;border:1px solid #1e2b55;border-radius:16px;padding:18px}
+h1{font-size:23px;margin:0 0 4px;color:#fde68a}p{line-height:1.5}
+.note{color:#94a3b8;font-size:14px}.bad{color:#fca5a5;font-size:16px}.ok{color:#86efac;font-size:16px}
+.tabs{display:flex;gap:8px;margin:14px 0 6px}
+.tabs button{flex:1;font-size:15px;font-weight:700;padding:12px 8px;border-radius:10px;border:1px solid #334155;background:#0b1430;color:#cbd5e1}
+.tabs button.on{background:#1d4ed8;border-color:#1d4ed8;color:#fff}
+label{display:block;font-weight:700;margin:14px 0 6px;font-size:16px}
+input{width:100%;box-sizing:border-box;font-size:20px;padding:12px;border-radius:10px;border:1px solid #334155;background:#0b1430;color:#fff;letter-spacing:1px}
+.btn{font-size:18px;font-weight:700;padding:14px 18px;border-radius:12px;border:0;background:#16a34a;color:#fff;margin-top:14px;width:100%}
+.btn.blue{background:#1d4ed8}
+.hide{display:none}
+@keyframes suite-tap-press {
+  0% { filter: brightness(1); box-shadow: none; }
+  40% { filter: brightness(0.9); box-shadow: inset 0 4px 10px rgba(0, 0, 0, 0.22); }
+  100% { filter: brightness(1); box-shadow: none; }
+}
+.suite-tap-press {
+  animation: suite-tap-press 0.3s ease-out !important;
+}
+button, .btn, .app-tap-btn, .m-btn, input[type="submit"], input[type="button"] {
+  transition: filter 0.1s ease, box-shadow 0.1s ease;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  position: relative;
+  z-index: 1;
+}
+/* No transform on :active — Safari/iOS drops the tap when the button moves under the finger. */
+button:active:not(:disabled), .btn:active:not(:disabled), .app-tap-btn:active:not(:disabled), .m-btn:active:not(:disabled), input[type="submit"]:active:not(:disabled), input[type="button"]:active:not(:disabled) {
+  filter: brightness(0.9);
+  box-shadow: inset 0 3px 8px rgba(0, 0, 0, 0.18);
+}
+button:disabled, .btn:disabled, .m-btn:disabled { opacity: 0.72; cursor: wait; }
+.suite-tap-working { opacity: 0.88; cursor: wait !important; }
+</style></head><body><div class="card">
+<h1>My Wage Slip — November 2026</h1>
+<p class="note">Agile Security Force Private Limited</p>
+<p>Open your own Wage Slip. You can download it <b>2 times</b> only.</p>
+<label for="mw_loc">1. Select your City / State</label>
+<select id="mw_loc" onchange="mwFillClients()" style="width:100%;box-sizing:border-box;font-size:17px;padding:12px;border-radius:10px;border:1px solid #334155;background:#0b1430;color:#fff"><option value="">Loading…</option></select>
+<div id="mw_cbox" class="hide">
+<label for="mw_client">2. Select your Client name</label>
+<input type="text" id="mw_cfind" maxlength="40" placeholder="Type 3 letters of your client name" oninput="mwFillClients()" style="font-size:16px;letter-spacing:0;margin-bottom:6px">
+<select id="mw_client" style="width:100%;box-sizing:border-box;font-size:17px;padding:12px;border-radius:10px;border:1px solid #334155;background:#0b1430;color:#fff"></select>
+</div>
+<div class="tabs"><button type="button" id="mw_t1" class="on suite-tap-no-feedback" onclick="mwTab(1)">With mobile number</button><button type="button" id="mw_t2" class="suite-tap-no-feedback" onclick="mwTab(2)">With Emp Id</button></div>
+<div id="mw_p1">
+<label for="mw_mobile">Your mobile number (10 digits)</label>
+<input type="tel" id="mw_mobile" inputmode="numeric" maxlength="10" autocomplete="tel" placeholder="98xxxxxxxx">
+<button type="button" class="btn blue suite-tap-no-feedback" id="mw_send" onclick="mwPin(this)">Send PIN to my WhatsApp / SMS</button>
+<div id="mw_pinbox" class="hide">
+<label for="mw_pin">Type the 6-digit PIN</label>
+<input type="tel" id="mw_pin" inputmode="numeric" maxlength="6" autocomplete="one-time-code" placeholder="6 digits">
+<button type="button" class="btn suite-tap-no-feedback" onclick="mwVerify(this)">Show my Wage Slip</button>
+</div>
+</div>
+<div id="mw_p2" class="hide">
+<label for="mw_emp">Emp Id (as on your Wage Slip)</label>
+<input type="text" id="mw_emp" maxlength="30" autocapitalize="characters" placeholder="Emp Id">
+<label for="mw_last4">Last 4 digits of your bank account number</label>
+<input type="tel" id="mw_last4" inputmode="numeric" maxlength="4" placeholder="4 digits">
+<button type="button" class="btn suite-tap-no-feedback" onclick="mwEmp(this)">Show my Wage Slip</button>
+</div>
+<p id="mw_msg" style="min-height:24px"></p>
+<p class="note">Your Wage Slip is private. Do not share your PIN.</p>
+<p class="note">Any other issues, please register your complaint in the <a href="https://www.agilegroup-digital.co.in/guards/register" style="color:#93c5fd">Grievances QR</a> or call your Local Manager.</p>
+</div>
+<script>
+(function suiteTapFeedbackInit(){
+  if(window.__SUITE_TAP_FB__) return;
+  window.__SUITE_TAP_FB__=true;
+  if(!document.getElementById('suite-tap-feedback-css')){
+    var st=document.createElement('style');
+    st.id='suite-tap-feedback-css';
+    st.textContent=`@keyframes suite-tap-press {
+  0% { filter: brightness(1); box-shadow: none; }
+  40% { filter: brightness(0.9); box-shadow: inset 0 4px 10px rgba(0, 0, 0, 0.22); }
+  100% { filter: brightness(1); box-shadow: none; }
+}
+.suite-tap-press {
+  animation: suite-tap-press 0.3s ease-out !important;
+}
+button, .btn, .app-tap-btn, .m-btn, input[type="submit"], input[type="button"] {
+  transition: filter 0.1s ease, box-shadow 0.1s ease;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  position: relative;
+  z-index: 1;
+}
+/* No transform on :active — Safari/iOS drops the tap when the button moves under the finger. */
+button:active:not(:disabled), .btn:active:not(:disabled), .app-tap-btn:active:not(:disabled), .m-btn:active:not(:disabled), input[type="submit"]:active:not(:disabled), input[type="button"]:active:not(:disabled) {
+  filter: brightness(0.9);
+  box-shadow: inset 0 3px 8px rgba(0, 0, 0, 0.18);
+}
+button:disabled, .btn:disabled, .m-btn:disabled { opacity: 0.72; cursor: wait; }
+.suite-tap-working { opacity: 0.88; cursor: wait !important; }`;
+    document.head.appendChild(st);
+  }
+  window.suiteTapFeedback=function(el){
+    if(!el||el.disabled||el.classList.contains('suite-tap-no-feedback')) return;
+    el.classList.remove('suite-tap-press');
+    void el.offsetWidth;
+    el.classList.add('suite-tap-press');
+    setTimeout(function(){ el.classList.remove('suite-tap-press'); }, 320);
+  };
+  window.suiteBtnWorking=function(btn,label){
+    if(!btn) return function(){};
+    var orig=btn.textContent;
+    btn.disabled=true;
+    btn.textContent=label||'Working…';
+    btn.classList.add('suite-tap-working');
+    return function restore(){
+      btn.disabled=false;
+      btn.textContent=orig;
+      btn.classList.remove('suite-tap-working');
+    };
+  };
+  document.addEventListener('click',function(ev){
+    var t=ev.target;
+    if(!t||!t.closest) return;
+    var btn=t.closest('button,.btn,.app-tap-btn,.m-btn,input[type="submit"],input[type="button"]');
+    if(!btn||btn.disabled||btn.classList.contains('suite-tap-no-feedback')) return;
+    window.suiteTapFeedback(btn);
+  },{capture:true,passive:true});
+})();
+function mwEl(id){return document.getElementById(id);}
+function mwSay(t,ok){var m=mwEl('mw_msg');m.className=ok?'ok':'bad';m.textContent=t||'';}
+function mwTab(n){mwEl('mw_p1').className=n===1?'':'hide';mwEl('mw_p2').className=n===2?'':'hide';mwEl('mw_t1').className=(n===1?'on ':'')+'suite-tap-no-feedback';mwEl('mw_t2').className=(n===2?'on ':'')+'suite-tap-no-feedback';mwSay('');}
+function mwDigits(v){return String(v||'').replace(/[^0-9]/g,'');}
+function mwSite(){
+  var v=mwEl('mw_client').value,l=mwEl('mw_loc').value;
+  try{if(v) localStorage.setItem('mw_client',v);if(l) localStorage.setItem('mw_loc',l);}catch(e){}
+  var c=v==='__none'?'Client not in list':v;
+  return !v||!l?'':c+' — '+(l==='__none'?'City not in list':l);
+}
+var MW_CLIENTS=[];
+function mwOpt(v,t,on){var o=document.createElement('option');o.value=v;o.textContent=t;if(on) o.selected=true;return o;}
+function mwSaved(k){try{return localStorage.getItem(k)||'';}catch(e){return '';}}
+function mwFillLocs(){
+  var sel=mwEl('mw_loc'),want=sel.value||mwSaved('mw_loc'),seen={},locs=[];
+  MW_CLIENTS.forEach(function(c){if(c.b&&!seen[c.b]){seen[c.b]=1;locs.push(c.b);}});
+  locs.sort();
+  sel.innerHTML='';
+  sel.appendChild(mwOpt('','— Select your City / State —',!want));
+  locs.forEach(function(b){sel.appendChild(mwOpt(b,b,b===want));});
+  sel.appendChild(mwOpt('__none','My City / State is not in this list',want==='__none'));
+  mwFillClients();
+}
+var MW_AP=['Tirupati','Nellore','Visakhapatnam','Kakinada','Kurnool','AP FMD'];
+function mwInCity(c,loc){
+  if(loc==='__none'||c.b===loc) return true;
+  var u=' '+String(c.n).toUpperCase().replace(/[^A-Z]+/g,' ')+' ';
+  return MW_AP.indexOf(loc)>=0&&(u.indexOf(' AP ')>=0||u.indexOf(' ANDHRA ')>=0);
+}
+function mwFillClients(){
+  var loc=mwEl('mw_loc').value,sel=mwEl('mw_client'),box=mwEl('mw_cbox');
+  if(!loc){box.className='hide';return;}
+  box.className='';
+  var q=String(mwEl('mw_cfind').value||'').trim().toLowerCase(),want=sel.value||mwSaved('mw_client');
+  var mine=MW_CLIENTS.filter(function(c){return mwInCity(c,loc);}),list=mine;
+  if(q.length>=3){
+    var hit=function(c){return c.n.toLowerCase().indexOf(q)>=0||c.n===want;};
+    list=mine.filter(hit).concat(MW_CLIENTS.filter(function(c){return !mwInCity(c,loc)&&hit(c);}));
+  }
+  sel.innerHTML='';
+  sel.appendChild(mwOpt('',list.length?'— Select your client ('+list.length+') —':'— No client found — type other letters —',!want));
+  list.forEach(function(c){sel.appendChild(mwOpt(c.n,c.b&&(loc==='__none'||c.b!==loc)?c.n+' ('+c.b+')':c.n,c.n===want));});
+  sel.appendChild(mwOpt('__none','My client is not in this list',want==='__none'));
+}
+function mwLoadClients(){
+  mwPost({op:'clients'}).then(function(j){MW_CLIENTS=(j&&j.ok&&j.list)||[];mwFillLocs();});
+}
+function mwNeedSite(){
+  if(!mwEl('mw_loc').value){mwSay('Select your City / State first.');mwEl('mw_loc').focus();return true;}
+  if(!mwEl('mw_client').value){mwSay('Select your client name.');mwEl('mw_client').focus();return true;}
+  return false;
+}
+function mwPost(body){
+  body.mywage=1;
+  return fetch('/api/recruitment/outsourcing-apply',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})
+    .then(function(r){return r.json().then(function(j){return j;},function(){return {ok:false,error:'Server error. Please try again.'};});})
+    .catch(function(){return {ok:false,error:'No internet. Please try again.'};});
+}
+function mwShow(j){document.open();document.write(j.html);document.close();}
+mwLoadClients();
+function mwPin(btn){
+  var m=mwDigits(mwEl('mw_mobile').value).slice(-10),st=mwSite();
+  if(mwNeedSite()) return;
+  if(m.length!==10){mwSay('Type your 10-digit mobile number.');return;}
+  btn.disabled=true;mwSay('Sending the PIN…',true);
+  mwPost({op:'pin',mobile:m,site:st}).then(function(j){
+    btn.disabled=false;
+    if(!j.ok){mwSay(j.error||'Could not send the PIN.');return;}
+    mwEl('mw_pinbox').className='';
+    mwSay('PIN sent by '+(j.via||'WhatsApp')+'. Type it below.',true);
+    mwEl('mw_pin').focus();
+  });
+}
+function mwVerify(btn){
+  var m=mwDigits(mwEl('mw_mobile').value).slice(-10),p=mwDigits(mwEl('mw_pin').value);
+  if(p.length!==6){mwSay('Type the 6-digit PIN.');return;}
+  btn.disabled=true;mwSay('Opening your Wage Slip…',true);
+  mwPost({op:'verify',mobile:m,pin:p,site:mwSite()}).then(function(j){btn.disabled=false;if(!j.ok){mwSay(j.error||'Could not open.');return;}mwShow(j);});
+}
+function mwEmp(btn){
+  var e=String(mwEl('mw_emp').value||'').trim(),l=mwDigits(mwEl('mw_last4').value),st=mwSite();
+  if(mwNeedSite()) return;
+  if(!e||l.length!==4){mwSay('Type your Emp Id and the last 4 digits of your bank account number.');return;}
+  btn.disabled=true;mwSay('Opening your Wage Slip…',true);
+  mwPost({op:'emp',empId:e,last4:l,site:st}).then(function(j){btn.disabled=false;if(!j.ok){mwSay(j.error||'Could not open.');return;}mwShow(j);});
+}
+</script></body></html>
