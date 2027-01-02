@@ -111,13 +111,40 @@ export function buildSjRegThankYouAskText(opts: {
 export const SJ_OUTSOURCING_THANK_YOU_LINE =
   'Thank you for registering for an outsourcing job in a hospital.'
 
-/** Outsourcing is run out of the Puducherry office. */
-export const SJ_OUTSOURCING_OFFICE = {
-  name: 'Agile Security Force Private Ltd.',
-  address: 'No.98, Guru Nagar, Dhanvantri Nagar, Gorimedu, Puducherry - 605006',
-  phone: '+91 7893752222',
-  mapsUrl: 'https://maps.google.com/maps?q=11.9543139%2C79.7894877&z=17&hl=en',
-} as const
+export type SjOutsourcingOffice = {
+  name: string
+  address: string
+  phone: string
+  mapsUrl: string
+}
+
+/**
+ * Outsourcing office the candidate should visit, by the city they picked on the form.
+ * A city that is not listed gets no office block — better silence than the wrong address.
+ */
+export const SJ_OUTSOURCING_OFFICES: Record<string, SjOutsourcingOffice> = {
+  puducherry: {
+    name: 'Agile Security Force Private Ltd.',
+    address: 'No.98, Guru Nagar, Dhanvantri Nagar, Gorimedu, Puducherry - 605006',
+    phone: '+91 7893752222',
+    mapsUrl: 'https://maps.google.com/maps?q=11.9543139%2C79.7894877&z=17&hl=en',
+  },
+}
+
+/** Same city under another name. */
+const SJ_OUTSOURCING_CITY_ALIASES: Record<string, string> = {
+  pondicherry: 'puducherry',
+  pondichery: 'puducherry',
+  pondy: 'puducherry',
+}
+
+export function resolveSjOutsourcingOffice(location?: string): SjOutsourcingOffice | undefined {
+  const key = String(location ?? '')
+    .trim()
+    .toLowerCase()
+  if (!key) return undefined
+  return SJ_OUTSOURCING_OFFICES[SJ_OUTSOURCING_CITY_ALIASES[key] || key]
+}
 
 /** Facility / Outsourcing / Ops & Admin — thank-you + documents checklist (no date buttons). */
 export function buildSjNonSecurityThankYouText(opts: {
@@ -126,7 +153,7 @@ export function buildSjNonSecurityThankYouText(opts: {
   /** Override the second line (default: Security Job). */
   thankYouLine?: string
   /** Office block shown above the clarification line (Outsourcing only). */
-  office?: { name: string; address: string; phone: string; mapsUrl: string }
+  office?: SjOutsourcingOffice
 }): string {
   const name = String(opts.name || 'Candidate').trim() || 'Candidate'
   const thankYou =
@@ -163,12 +190,18 @@ export function buildSjNonSecurityThankYouText(opts: {
 }
 
 /** One-shot Outsourcing EOI blast — hospital outsourcing thank-you + ignore-if-joined note. */
-export function buildSjOutsourcingBlastText(opts: { name: string; regCode: string }): string {
+export function buildSjOutsourcingBlastText(opts: {
+  name: string
+  regCode: string
+  /** City picked on the form — decides which office address is shown. */
+  location?: string
+}): string {
   return [
     buildSjNonSecurityThankYouText({
-      ...opts,
+      name: opts.name,
+      regCode: opts.regCode,
       thankYouLine: SJ_OUTSOURCING_THANK_YOU_LINE,
-      office: SJ_OUTSOURCING_OFFICE,
+      office: resolveSjOutsourcingOffice(opts.location),
     }),
     '',
     'If you have already joined, Please ignore the message.',
@@ -286,7 +319,7 @@ export async function sendSjRegThankYouByDivision(opts: {
     name,
     regCode,
     thankYouLine: div === 'outsourcing' ? SJ_OUTSOURCING_THANK_YOU_LINE : undefined,
-    office: div === 'outsourcing' ? SJ_OUTSOURCING_OFFICE : undefined,
+    office: div === 'outsourcing' ? resolveSjOutsourcingOffice(opts.location) : undefined,
   })
   const sent = await waSendText(whatsappChatId(mob), text)
   if (!sent?.ok) return { ok: false, error: 'WhatsApp thank-you did not go out.', kind: 'other' }
