@@ -118,6 +118,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     ? buildSjOutsourcingBlastText({
         name: first.name || 'Candidate',
         regCode: first.regCode || '—',
+        location: first.location,
       })
     : ''
 
@@ -161,6 +162,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     const text = buildSjOutsourcingBlastText({
       name: a.name || 'Candidate',
       regCode: a.regCode || '—',
+      location: a.location,
     })
     const r = await waSendText(whatsappChatId(phone), text)
     if (r?.ok) {

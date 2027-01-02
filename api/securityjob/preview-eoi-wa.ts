@@ -77,6 +77,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     const text = buildSjOutsourcingBlastText({
       name: 'Preview Candidate',
       regCode: 'PREVIEW/OPS/00002/16122026-0000',
+      location: String((req.query.city ?? req.query.location ?? 'Puducherry') || ''),
     })
     const sent = await waSendText(chat, `[PREVIEW — Outsourcing hospital job]\n\n${text}`)
     out.other = { ok: Boolean(sent?.ok), text }
