@@ -133,7 +133,7 @@ var OTP_EMAIL='',OTP_SESSION='',OTP_APP='${appId}',OTP_ROLE='${r}',OTP_STAFF_PIN
 var FALLBACK_BRANCHES=${fallbackBranches};
 var BRANCH_HINTS=${MIS_BRANCH_HINTS_JS};
 function branchDisplayName(b){return (b&&b.displayName)||(b.name+(BRANCH_HINTS[b.id]||''));}
-function otpMsg(t,ok){var m=el('msg');if(!m)return;m.style.display='block';m.style.background=ok?'#0a2e1a':'#3a0a0a';m.style.color=ok?'#4ade80':'#ef4444';m.textContent=t;m.scrollIntoView({behavior:'smooth',block:'nearest'});}
+function otpMsg(t,ok,warn){var m=el('msg');if(!m)return;m.style.display='block';m.style.background=warn?'#3a2a06':(ok?'#0a2e1a':'#3a0a0a');m.style.color=warn?'#fbbf24':(ok?'#4ade80':'#ef4444');m.textContent=t;m.scrollIntoView({behavior:'smooth',block:'nearest'});}
 function branchHideAll(){
   ['branchLoginMain','branchLoginForgot','otpStepEmail','otpStepPin'].forEach(function(id){var e=el(id);if(e)e.classList.add('hidden');});
 }
@@ -275,7 +275,7 @@ function branchForgotSend(){
       if(res.s!==200){otpMsg(res.j.error||'Could not send PIN.',false);return;}
       OTP_EMAIL=email;OTP_BRANCH_ID=branchId;
       var s2=el('branchForgotStep2');if(s2)s2.classList.remove('hidden');
-      otpMsg(res.j.message||'PIN sent — check email and spam.',true);
+      otpMsg(res.j.message||'PIN sent — check email and spam.',true,!!res.j.throttled);
     }).catch(function(){
       window.__OTP_FORGOT_BUSY__=false;
       if(btn){btn.disabled=false;btn.textContent='Send reset PIN to email';}
@@ -326,7 +326,7 @@ function otpSend(){
         var stepEmail=el('otpStepEmail');if(stepEmail)stepEmail.classList.add('hidden');
         var stepPin=el('otpStepPin');if(stepPin)stepPin.classList.remove('hidden');
         try{if(el('otpPin'))el('otpPin').focus();}catch(e){}
-        otpMsg(res.j.message||('PIN sent to '+em+'. Check inbox and spam.'),true);
+        otpMsg(res.j.message||('PIN sent to '+em+'. Check inbox and spam.'),true,!!res.j.throttled);
       }).catch(function(){
         window.__OTP_SEND_BUSY__=false;
         if(btn){btn.disabled=false;btn.textContent='Send 6-digit PIN to email';}

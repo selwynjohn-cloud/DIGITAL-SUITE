@@ -100,7 +100,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           ok: true,
           throttled: true,
           message:
-            'PIN already sent — use the 6-digit PIN from your last email (still valid 15 minutes). Check spam. Wait 90 seconds to request a new PIN.',
+            'No new email was sent. Use the 6-digit PIN from your last email — it is still valid for 15 minutes. Check spam. You can ask for a new PIN after 90 seconds.',
         })
       }
 
@@ -109,7 +109,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           ok: true,
           throttled: true,
           message:
-            'PIN is already being sent — check your inbox and spam in a moment. Wait 90 seconds before requesting again.',
+            'Your PIN is still being sent — check inbox and spam in a moment. No second email will go out for 90 seconds.',
         })
       }
 
